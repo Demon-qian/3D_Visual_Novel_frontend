@@ -15,21 +15,24 @@ export const API_EVENTS = {
   conflict: 'api:conflict',
 } as const;
 
-const configuredCsrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME;
 const CSRF_COOKIE_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
+let csrfCookieName: string | null = null;
 
-function resolveCsrfCookieName(value: string | undefined): string {
-  const normalized = typeof value === 'string' ? value.trim() : '';
-  if (normalized === '') {
-    return 'vn_csrf';
+export function setCsrfCookieName(name: string): void {
+  if (!CSRF_COOKIE_NAME_PATTERN.test(name)) {
+    throw new Error('CSRF Cookie 名只能包含字母、数字、下划线和连字符');
   }
-  if (!CSRF_COOKIE_NAME_PATTERN.test(normalized)) {
-    throw new Error('VITE_CSRF_COOKIE_NAME 只能包含字母、数字、下划线和连字符');
-  }
-  return normalized;
+  csrfCookieName = name;
 }
 
-export const CSRF_COOKIE_NAME = resolveCsrfCookieName(configuredCsrfCookieName);
+export function clearCsrfCookieName(): void {
+  csrfCookieName = null;
+}
+
+export function getCsrfCookieName(): string | null {
+  return csrfCookieName;
+}
+
 export const CSRF_HEADER_NAME = 'X-CSRF-Token';
 
 const READ_ONLY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -157,7 +160,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       (header) => header.toLowerCase() === CSRF_HEADER_NAME.toLowerCase(),
     );
     if (isWriteMethod(method) && !hasCsrfHeader) {
-      const csrfToken = readCookie(CSRF_COOKIE_NAME);
+      const cookieName = getCsrfCookieName();
+      const csrfToken = cookieName ? readCookie(cookieName) : null;
       if (csrfToken) {
         requestHeaders[CSRF_HEADER_NAME] = csrfToken;
       }

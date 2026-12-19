@@ -15,7 +15,7 @@ vi.mock('../api/session-bootstrap', () => ({
 const bootstrapMock = vi.mocked(bootstrapSession);
 
 const unauthenticated: SessionBootstrapResult = {
-  session: { authenticated: false, user: null },
+  session: { authenticated: false, user: null, csrfCookieName: 'vn_csrf' },
   currentPlaythrough: null,
 };
 
@@ -23,6 +23,7 @@ const authenticated: SessionBootstrapResult = {
   session: {
     authenticated: true,
     user: { id: '1', username: 'demo_player', displayName: '演示玩家' },
+    csrfCookieName: 'vn_csrf',
   },
   currentPlaythrough: {
     hasActivePlaythrough: true,

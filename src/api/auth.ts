@@ -1,25 +1,40 @@
 import type { components } from './schema';
-import { request } from './client';
+import {
+  clearCsrfCookieName,
+  request,
+  setCsrfCookieName,
+} from './client';
 
 export type LoginRequest = components['schemas']['LoginDto'];
 export type SessionResponse = components['schemas']['SessionResponseDto'];
 export type SessionUser = components['schemas']['SessionUserDto'];
 
-export function fetchSession(signal?: AbortSignal): Promise<SessionResponse> {
-  return request<SessionResponse>('/auth/session', { method: 'GET', signal });
+function applySession(response: SessionResponse): SessionResponse {
+  setCsrfCookieName(response.csrfCookieName);
+  return response;
 }
 
-export function login(
+export async function fetchSession(signal?: AbortSignal): Promise<SessionResponse> {
+  const response = await request<SessionResponse>('/auth/session', {
+    method: 'GET',
+    signal,
+  });
+  return applySession(response);
+}
+
+export async function login(
   body: LoginRequest,
   signal?: AbortSignal,
 ): Promise<SessionResponse> {
-  return request<SessionResponse>('/auth/login', {
+  const response = await request<SessionResponse>('/auth/login', {
     method: 'POST',
     body,
     signal,
   });
+  return applySession(response);
 }
 
 export async function logout(signal?: AbortSignal): Promise<void> {
   await request<null>('/auth/logout', { method: 'POST', signal });
+  clearCsrfCookieName();
 }

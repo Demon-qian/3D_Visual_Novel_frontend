@@ -3,13 +3,17 @@ import {
   API_EVENTS,
   ApiError,
   buildApiUrl,
+  clearCsrfCookieName,
   fetchHealth,
   request,
+  setCsrfCookieName,
 } from '../api/client';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  clearCsrfCookieName();
   document.cookie = 'vn_csrf=; Max-Age=0; path=/';
+  document.cookie = 'custom_csrf=; Max-Age=0; path=/';
 });
 
 describe('buildApiUrl', () => {
@@ -111,7 +115,8 @@ describe('request', () => {
     );
   });
 
-  it('adds X-CSRF-Token from the vn_csrf cookie on write requests but not GET requests', async () => {
+  it('adds X-CSRF-Token from the server-provided cookie name on write requests but not GET requests', async () => {
+    setCsrfCookieName('vn_csrf');
     document.cookie = 'vn_csrf=csrf-token-1; path=/';
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -132,6 +137,43 @@ describe('request', () => {
     const getArgs = fetchMock.mock.calls[1] as unknown[];
     const getInit = getArgs[1] as { headers?: Record<string, string> } | undefined;
     expect(getInit?.headers?.['X-CSRF-Token']).toBeUndefined();
+  });
+
+  it('uses a custom CSRF cookie name supplied by the backend', async () => {
+    setCsrfCookieName('custom_csrf');
+    document.cookie = 'custom_csrf=custom-token; path=/';
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ ok: true }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await request('/playthroughs/new', { method: 'POST', body: {} });
+
+    const callArgs = fetchMock.mock.calls[0] as unknown[];
+    const requestInit = callArgs[1] as
+      | { headers?: Record<string, string> }
+      | undefined;
+    expect(requestInit?.headers?.['X-CSRF-Token']).toBe('custom-token');
+  });
+
+  it('does not send a CSRF header before the backend provides a cookie name', async () => {
+    document.cookie = 'vn_csrf=csrf-token-1; path=/';
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ ok: true }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await request('/playthroughs/new', { method: 'POST', body: {} });
+
+    const callArgs = fetchMock.mock.calls[0] as unknown[];
+    const requestInit = callArgs[1] as
+      | { headers?: Record<string, string> }
+      | undefined;
+    expect(requestInit?.headers?.['X-CSRF-Token']).toBeUndefined();
   });
 
   it('dispatches the conflict event on 409', async () => {

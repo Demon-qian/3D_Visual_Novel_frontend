@@ -250,6 +250,11 @@ export interface components {
             /** @example true */
             authenticated: boolean;
             user: components["schemas"]["SessionUserDto"] | null;
+            /**
+             * @description 后端实际使用的 CSRF Cookie 名，前端据此读取 Cookie
+             * @example vn_csrf
+             */
+            csrfCookieName: string;
         };
         LocationDto: {
             /** @example loc_library */

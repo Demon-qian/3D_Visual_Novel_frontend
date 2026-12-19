@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearCsrfCookieName, request } from '../api/client';
 import { fetchSession, login, logout } from '../api/auth';
 import {
   createPlaythrough,
@@ -30,16 +31,26 @@ function requestInitOf(fetchMock: ReturnType<typeof vi.fn>, index = 0): RequestI
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  clearCsrfCookieName();
+  document.cookie = 'custom_csrf=; Max-Age=0; path=/';
 });
 
 describe('auth API wrappers', () => {
   it('reads the current session without a request body', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({ authenticated: false, user: null }),
+      jsonResponse({
+        authenticated: false,
+        user: null,
+        csrfCookieName: 'vn_csrf',
+      }),
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(fetchSession()).resolves.toEqual({ authenticated: false, user: null });
+    await expect(fetchSession()).resolves.toEqual({
+      authenticated: false,
+      user: null,
+      csrfCookieName: 'vn_csrf',
+    });
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.anything());
     expect(requestInitOf(fetchMock).method).toBe('GET');
     expect(requestInitOf(fetchMock).body).toBeUndefined();
@@ -50,18 +61,43 @@ describe('auth API wrappers', () => {
       jsonResponse({
         authenticated: true,
         user: { id: '1', username: 'demo_player', displayName: null },
+        csrfCookieName: 'vn_csrf',
       }),
     );
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
       login({ username: 'demo_player', password: 'secret' }),
-    ).resolves.toMatchObject({ authenticated: true });
+    ).resolves.toMatchObject({ authenticated: true, csrfCookieName: 'vn_csrf' });
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/login', expect.anything());
     expect(requestInitOf(fetchMock).method).toBe('POST');
     expect(requestInitOf(fetchMock).body).toBe(
       JSON.stringify({ username: 'demo_player', password: 'secret' }),
     );
+  });
+
+  it('uses the CSRF cookie name returned by the session response for later writes', async () => {
+    document.cookie = 'custom_csrf=custom-token; path=/';
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          authenticated: true,
+          user: { id: '1', username: 'demo_player', displayName: null },
+          csrfCookieName: 'custom_csrf',
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchSession();
+    await request('/playthroughs/new', { method: 'POST', body: {} });
+
+    const writeCall = fetchMock.mock.calls[1] as unknown[];
+    const writeInit = writeCall[1] as
+      | { headers?: Record<string, string> }
+      | undefined;
+    expect(writeInit?.headers?.['X-CSRF-Token']).toBe('custom-token');
   });
 
   it('logs out against the 204 endpoint', async () => {
@@ -141,12 +177,20 @@ describe('playthrough API wrappers', () => {
 describe('bootstrapSession', () => {
   it('does not read the playthrough when the session is unauthenticated', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({ authenticated: false, user: null }),
+      jsonResponse({
+        authenticated: false,
+        user: null,
+        csrfCookieName: 'vn_csrf',
+      }),
     );
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(bootstrapSession()).resolves.toEqual({
-      session: { authenticated: false, user: null },
+      session: {
+        authenticated: false,
+        user: null,
+        csrfCookieName: 'vn_csrf',
+      },
       currentPlaythrough: null,
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -160,6 +204,7 @@ describe('bootstrapSession', () => {
         jsonResponse({
           authenticated: true,
           user: { id: '1', username: 'demo_player', displayName: null },
+          csrfCookieName: 'vn_csrf',
         }),
       )
       .mockResolvedValueOnce(
