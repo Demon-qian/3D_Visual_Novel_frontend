@@ -38,15 +38,17 @@ npm run api:check
 
 `src/three/` 只负责渲染与输入，不做任何剧情判定：
 
-- `layout.ts`：布局类型、玩家尺寸常量、`collectSolids`、`checkLayoutSupport`（仅支持后端布局 `schemaVersion = 1` 与 `box` 几何，其他显式拒绝）。
+- `layout.ts`：布局类型、玩家尺寸常量、`collectSolids`、`checkLayoutSupport`（仅支持后端布局 `schemaVersion = 1` 与 `box` 几何，其他显式拒绝且不抛异常）、`layoutFingerprint`（布局内容指纹，同 id 同版本但内容变化也会重建漫游场景）。
 - `collision.ts`：纯函数 `overlapsPlayerHeight` / `isBlocked` / `resolveCircleSolids` / `moveWithCollision`（圆脚印对 AABB，按 `MAX_SUBSTEP` 子步推进防止穿薄墙）。
 - `trigger.ts`：纯函数 `isInsideZone` / `findActiveZone`。
 - `movement.ts`：纯函数 `clampFrameDelta`（异常或超长帧截断到 0.1s，防瞬移）、`applyLook`（俯仰限幅）、`computeMoveDelta`（按 yaw 计算方向并归一）。
 - `scene.ts`：`buildScene` 按后端下发 `spawn` / `geometry` / `triggerZones` 程序化生成地面、建筑、碰撞体与触发区标记（无外部模型与贴图），`disposeScene` 释放 geometry / material / texture。
-- `roaming-controller.ts`：`RoamingController` 负责 WebGLRenderer、相机、Pointer Lock、键盘与鼠标监听、rAF 循环、resize / 失焦处理与 `dispose()` 清理；触发与交互通过回调交给 store。
+- `roaming-controller.ts`：`RoamingController` 负责 WebGLRenderer、相机、Pointer Lock、键盘与鼠标监听、rAF 循环、resize / 失焦 / `visibilitychange`（切后台清空按键并重置帧计时）处理与 `dispose()` 清理；`dispose()` 先 `forceContextLoss()` 再 `dispose()` 释放 WebGL 上下文。触发与交互通过回调交给 store。
+- `App.tsx`：`RoamingPanel` 经 `React.lazy` 按需加载（roaming 模式才拉取 Three.js chunk，主 chunk 约 240 kB，漫游 chunk 约 550 kB），加载中显示“正在加载 3D 场景…”。
+- `api/guards.ts`：`isPlaythroughState` 深度校验布局（spawn/geometry/bounds/triggerZones 全量校验），布局结构非法转换为 `INVALID_RESPONSE` 错误而不是渲染崩溃；`checkLayoutSupport` 同时做防御式兜底。
 
-操作：点击画面锁定视角，WASD 移动、鼠标转向，进入触发区后按 E 或点击交互；`Esc` 退出锁定后显示“点击画面锁定视角后开始漫游”遮罩。请求进行中（`loading` / `pendingChoice`）暂停移动与交互；进入对话/结局模式时组件卸载并释放全部资源。布局不支持或 WebGL 不可用时显示可读错误，不静默降级。
+操作：点击画面锁定视角，WASD 移动、鼠标转向，进入触发区后按 E 或点击交互；`Esc` 退出锁定后显示“点击画面锁定视角后开始漫游”遮罩。请求进行中（`loading` / `pendingChoice`）暂停移动与交互；进入对话/结局模式时组件卸载并释放全部资源。每次挂载在 effect 内新建 canvas 并在卸载时移除，避免复用已 `forceContextLoss` 的上下文。布局不支持或 WebGL 不可用时显示可读错误，不静默降级；锁定成功后自动清除先前的锁定失败提示。
 
-相关单测：`src/__tests__/{collision,trigger,movement,scene,roaming-controller}.test.ts` 与 `GameUI.test.tsx`（漫游接线与 StrictMode 卸载清理）。
+相关单测：`src/__tests__/{collision,trigger,movement,layout,scene,roaming-controller,roaming-panel,guards}.test.ts` 与 `GameUI.test.tsx`（漫游接线与 StrictMode 卸载清理）。
 
 实施计划与验收清单见 `plans/阶段一-工程底座与契约基线.md` 与 `plans/阶段二-3D可漫游.md`。

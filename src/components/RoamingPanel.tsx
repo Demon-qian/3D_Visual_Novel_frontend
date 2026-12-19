@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { checkLayoutSupport, type SceneLayout, type TriggerZone } from '../three/layout';
+import {
+  checkLayoutSupport,
+  layoutFingerprint,
+  type SceneLayout,
+  type TriggerZone,
+} from '../three/layout';
 import { RoamingController, type RendererFactory } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
 
@@ -17,7 +22,7 @@ interface RoamingStageProps {
 }
 
 function RoamingStage({ layout, layoutKey, busy, onInteract, createRenderer }: RoamingStageProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const layoutRef = useRef(layout);
   const liveRef = useRef({ busy, onInteract });
   const [activeZone, setActiveZone] = useState<TriggerZone | null>(null);
@@ -30,9 +35,9 @@ function RoamingStage({ layout, layoutKey, busy, onInteract, createRenderer }: R
   });
 
   useEffect(() => {
-    const canvas = canvasRef.current;
+    const container = containerRef.current;
     const currentLayout = layoutRef.current;
-    if (!canvas || !currentLayout) {
+    if (!container || !currentLayout) {
       return;
     }
     let disposed = false;
@@ -43,6 +48,13 @@ function RoamingStage({ layout, layoutKey, busy, onInteract, createRenderer }: R
         }
       });
     };
+    // 每次挂载使用全新 canvas：dispose 时会 forceContextLoss，lost 的上下文不可复用
+    // （StrictMode 双挂载会复用同一个 React canvas 节点）。
+    const canvas = container.ownerDocument.createElement('canvas');
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    container.appendChild(canvas);
     let controller: RoamingController | null = null;
     try {
       controller = new RoamingController({
@@ -73,22 +85,19 @@ function RoamingStage({ layout, layoutKey, busy, onInteract, createRenderer }: R
         ...(createRenderer ? { createRenderer } : {}),
       });
     } catch (error) {
+      canvas.remove();
       reportError(error instanceof Error ? error.message : '漫游层初始化失败');
     }
     return () => {
       disposed = true;
       controller?.dispose();
+      canvas.remove();
     };
   }, [layoutKey, createRenderer]);
 
   return (
     <div className="relative mt-4 h-[420px] w-full overflow-hidden rounded border border-slate-800 bg-slate-950">
-      <canvas
-        ref={canvasRef}
-        data-testid="roaming-canvas"
-        aria-label="3D 场景"
-        className="block h-full w-full"
-      />
+      <div ref={containerRef} data-testid="roaming-canvas" className="block h-full w-full" />
       <p className="pointer-events-none absolute left-3 top-3 text-xs text-slate-300">
         WASD 移动 · 鼠标转向 · E 交互
       </p>
@@ -128,7 +137,7 @@ export function RoamingPanel({ createRenderer }: RoamingPanelProps) {
   }
 
   const layout = playthrough.layout;
-  const layoutKey = `${layout.id}:${layout.layoutVersion}:${layout.schemaVersion}`;
+  const layoutKey = `${layout.id}:${layout.layoutVersion}:${layout.schemaVersion}:${layoutFingerprint(layout)}`;
   const layoutError = checkLayoutSupport(layout);
 
   return (

@@ -16,6 +16,11 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      // Three.js 漫游层已按需懒加载为独立 chunk（约 550 kB minified，主 chunk 约 240 kB）；
+      // 该阈值仅接受 Three.js 自身体积，其余 chunk 超过 600 kB 仍会告警。
+      chunkSizeWarningLimit: 600,
+    },
     ...(isServe
       ? {
           server: {

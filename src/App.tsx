@@ -1,14 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { fetchHealth } from './api/client';
 import type { PlaythroughState } from './api/playthrough';
 import { AuthPanel } from './components/AuthPanel';
 import { EndingPanel } from './components/EndingPanel';
 import { ErrorBanner } from './components/ErrorBanner';
 import { LobbyPanel } from './components/LobbyPanel';
-import { RoamingPanel } from './components/RoamingPanel';
 import { useAppStore, type BackendStatus } from './store/useAppStore';
 import { useGameStore } from './store/useGameStore';
 import { DialoguePanel } from './vn/DialoguePanel';
+
+// 漫游层依赖 Three.js，只在进入 roaming 模式时按需加载，保持首屏轻量。
+const RoamingPanel = lazy(() =>
+  import('./components/RoamingPanel').then((module) => ({
+    default: module.RoamingPanel,
+  })),
+);
 
 const STATUS_LABEL: Record<BackendStatus, string> = {
   idle: '尚未检查',
@@ -111,7 +117,15 @@ export default function App() {
         ) : mode === 'lobby' ? (
           <LobbyPanel />
         ) : mode === 'roaming' ? (
-          <RoamingPanel />
+          <Suspense
+            fallback={
+              <p role="status" className="mt-6 text-xs text-slate-400">
+                正在加载 3D 场景…
+              </p>
+            }
+          >
+            <RoamingPanel />
+          </Suspense>
         ) : mode === 'dialogue' ? (
           <DialoguePanel />
         ) : (

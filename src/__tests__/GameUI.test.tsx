@@ -82,7 +82,15 @@ function playthrough(
       compatibleFromVersion: 1,
       spawn: { x: 0, y: 0, z: 0, yaw: 0 },
       geometry: { buildings: [], colliders: [] },
-      triggerZones: [{ id: 'zone_library_notice', prompt: '查看公告栏' }],
+      triggerZones: [
+        {
+          id: 'zone_library_notice',
+          bounds: { minX: -1, minY: 0, minZ: -1, maxX: 1, maxY: 2, maxZ: 1 },
+          prompt: '查看公告栏',
+          entryNodeId: 'node_library_01',
+          completedNodeId: 'node_library_done',
+        },
+      ],
     },
     currentNodeId: null,
     endingNodeId: null,
@@ -92,7 +100,7 @@ function playthrough(
     fragments: [],
     newFragmentIds: [],
     ...overrides,
-  } as unknown as PlaythroughState;
+  };
 }
 
 beforeEach(() => {
@@ -136,7 +144,7 @@ describe('game UI', () => {
     expect(actions.logout).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the roaming stage and lobby actions', () => {
+  it('shows the roaming stage and lobby actions', async () => {
     setState({
       session,
       mode: 'roaming',
@@ -144,8 +152,8 @@ describe('game UI', () => {
     });
     render(<App />);
 
+    expect(await screen.findByTestId('roaming-canvas')).toBeTruthy();
     expect(screen.getByText(/图书馆 · loc_library/)).toBeTruthy();
-    expect(screen.getByTestId('roaming-canvas')).toBeTruthy();
     expect(screen.getByText('点击画面锁定视角后开始漫游')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '进入地点' }));
     fireEvent.click(screen.getByRole('button', { name: '返回大厅' }));
@@ -154,7 +162,7 @@ describe('game UI', () => {
     expect(actions.returnToLobby).toHaveBeenCalledTimes(1);
   });
 
-  it('disposes roaming controllers on unmount under StrictMode', () => {
+  it('disposes roaming controllers on unmount under StrictMode', async () => {
     setState({
       session,
       mode: 'roaming',
@@ -166,6 +174,7 @@ describe('game UI', () => {
       </StrictMode>,
     );
 
+    await screen.findByTestId('roaming-canvas');
     expect(controllerInstances.length).toBeGreaterThan(0);
 
     view.unmount();

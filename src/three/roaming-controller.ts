@@ -24,6 +24,8 @@ export interface RendererLike {
   setPixelRatio(ratio: number): void;
   render(scene: THREE.Scene, camera: THREE.Camera): void;
   dispose(): void;
+  /** Three.js 的 dispose() 不释放 WebGL context；支持时在 dispose 阶段显式释放。 */
+  forceContextLoss?: () => void;
 }
 
 export type RendererFactory = (canvas: HTMLCanvasElement) => RendererLike;
@@ -136,6 +138,7 @@ export class RoamingController {
     this.doc.addEventListener('pointerlockchange', this.handleLockChange);
     this.doc.addEventListener('pointerlockerror', this.handleLockError);
     this.doc.addEventListener('mousemove', this.handleMouseMove);
+    this.doc.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.view.addEventListener('keydown', this.handleKeyDown);
     this.view.addEventListener('keyup', this.handleKeyUp);
     this.view.addEventListener('blur', this.handleBlur);
@@ -180,6 +183,7 @@ export class RoamingController {
     this.doc.removeEventListener('pointerlockchange', this.handleLockChange);
     this.doc.removeEventListener('pointerlockerror', this.handleLockError);
     this.doc.removeEventListener('mousemove', this.handleMouseMove);
+    this.doc.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.view.removeEventListener('keydown', this.handleKeyDown);
     this.view.removeEventListener('keyup', this.handleKeyUp);
     this.view.removeEventListener('blur', this.handleBlur);
@@ -192,6 +196,7 @@ export class RoamingController {
     this.locked = false;
     this.clearInput();
     this.builtScene.dispose();
+    this.renderer.forceContextLoss?.();
     this.renderer.dispose();
   }
 
@@ -354,6 +359,13 @@ export class RoamingController {
 
   private readonly handleBlur = (): void => {
     this.clearInput();
+  };
+
+  private readonly handleVisibilityChange = (): void => {
+    if (this.doc.hidden) {
+      this.clearInput();
+      this.lastTime = null;
+    }
   };
 
   private readonly handleResize = (): void => {

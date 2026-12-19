@@ -77,6 +77,7 @@ interface Harness {
     setPixelRatio: Mock<RendererLike['setPixelRatio']>;
     render: Mock<RendererLike['render']>;
     dispose: Mock<RendererLike['dispose']>;
+    forceContextLoss: Mock<NonNullable<RendererLike['forceContextLoss']>>;
   };
   handlers: RoamingHandlers;
   onActiveZoneChange: Mock<(zone: TriggerZone | null) => void>;
@@ -95,6 +96,7 @@ function createHarness(layout: SceneLayout = makeLayout()): Harness {
     setPixelRatio: vi.fn<RendererLike['setPixelRatio']>(),
     render: vi.fn<RendererLike['render']>(),
     dispose: vi.fn<RendererLike['dispose']>(),
+    forceContextLoss: vi.fn<NonNullable<RendererLike['forceContextLoss']>>(),
   };
   let paused = false;
   const onActiveZoneChange = vi.fn<(zone: TriggerZone | null) => void>();
@@ -141,6 +143,7 @@ afterEach(() => {
   document.body.replaceChildren();
   Reflect.deleteProperty(document, 'pointerLockElement');
   Reflect.deleteProperty(document, 'exitPointerLock');
+  Reflect.deleteProperty(document, 'hidden');
   vi.restoreAllMocks();
 });
 
@@ -160,6 +163,11 @@ describe('roaming controller lifecycle', () => {
     expect(frames.cancelled).toHaveLength(1);
     expect(frames.pending()).toBe(false);
     expect(renderer.dispose).toHaveBeenCalledTimes(1);
+    expect(renderer.forceContextLoss).toHaveBeenCalledTimes(1);
+    const loseOrder = renderer.forceContextLoss.mock.invocationCallOrder.at(0) ?? 0;
+    const disposeOrder = renderer.dispose.mock.invocationCallOrder.at(0) ?? 0;
+    expect(loseOrder).toBeGreaterThan(0);
+    expect(loseOrder).toBeLessThan(disposeOrder);
 
     const renderCount = renderer.render.mock.calls.length;
     frames.run(1100);
@@ -309,6 +317,30 @@ describe('roaming controller movement', () => {
     frames.run(1200);
     frames.run(1300);
     expect(controller.getPlayerPosition().z).toBeCloseTo(0, 6);
+  });
+
+  it('clears pressed keys and resets frame timing when the page becomes hidden', () => {
+    const { canvas, frames, controller } = createHarness();
+    setPointerLockElement(canvas);
+
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.4, 5);
+
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    frames.run(1200);
+    frames.run(1300);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.4, 5);
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    pressKey('keydown', 'KeyW');
+    frames.run(1_000_000);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.4, 5);
+    frames.run(1_000_100);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.8, 5);
   });
 
   it('turns the camera with the mouse only while locked', () => {
