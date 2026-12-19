@@ -7,6 +7,7 @@ import {
   type SessionBootstrapResult,
 } from '../api/session-bootstrap';
 import { useAppStore } from '../store/useAppStore';
+import { useGameStore } from '../store/useGameStore';
 
 vi.mock('../api/session-bootstrap', () => ({
   bootstrapSession: vi.fn(),
@@ -68,6 +69,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   bootstrapMock.mockReset();
   useAppStore.setState({ backendStatus: 'idle', backendMessage: null });
+  useGameStore.getState().reset();
 });
 
 describe('App', () => {

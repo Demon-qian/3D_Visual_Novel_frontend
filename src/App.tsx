@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
-import { ApiError, fetchHealth } from './api/client';
-import {
-  bootstrapSession,
-  type SessionBootstrapResult,
-} from './api/session-bootstrap';
+import { useEffect } from 'react';
+import { fetchHealth } from './api/client';
+import type { PlaythroughState } from './api/playthrough';
 import { useAppStore, type BackendStatus } from './store/useAppStore';
+import { useGameStore } from './store/useGameStore';
 
 const STATUS_LABEL: Record<BackendStatus, string> = {
   idle: '尚未检查',
@@ -13,20 +11,14 @@ const STATUS_LABEL: Record<BackendStatus, string> = {
   error: '后端连接失败',
 };
 
-type BootstrapState =
-  | { status: 'loading'; result: null; error: null }
-  | { status: 'ready'; result: SessionBootstrapResult; error: null }
-  | { status: 'error'; result: null; error: string };
+const MODE_LABEL = {
+  lobby: '大厅',
+  roaming: '漫游',
+  dialogue: '对话',
+  ending: '结局',
+} as const;
 
-function describeError(error: unknown): string {
-  if (error instanceof ApiError) {
-    return `${error.code}: ${error.message}`;
-  }
-  return error instanceof Error ? error.message : '未知错误';
-}
-
-function describePlaythrough(result: SessionBootstrapResult): string {
-  const playthrough = result.currentPlaythrough?.playthrough;
+function describePlaythrough(playthrough: PlaythroughState | null): string {
   if (!playthrough) {
     return '暂无进行中游戏';
   }
@@ -42,47 +34,37 @@ export default function App() {
   const backendStatus = useAppStore((state) => state.backendStatus);
   const backendMessage = useAppStore((state) => state.backendMessage);
   const setBackendStatus = useAppStore((state) => state.setBackendStatus);
-  const [bootstrap, setBootstrap] = useState<BootstrapState>({
-    status: 'loading',
-    result: null,
-    error: null,
-  });
+  const mode = useGameStore((state) => state.mode);
+  const session = useGameStore((state) => state.session);
+  const playthrough = useGameStore((state) => state.playthrough);
+  const error = useGameStore((state) => state.error);
+  const loading = useGameStore((state) => state.loading);
+  const bootstrap = useGameStore((state) => state.bootstrap);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void bootstrapSession(controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) {
-          setBootstrap({ status: 'ready', result, error: null });
-        }
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          setBootstrap({ status: 'error', result: null, error: describeError(error) });
-        }
-      });
-    return () => controller.abort();
-  }, []);
+    void bootstrap();
+  }, [bootstrap]);
 
   const handleCheckHealth = async (): Promise<void> => {
     setBackendStatus('checking');
     try {
       const health = await fetchHealth();
       setBackendStatus('ok', `${health.status} · ${health.service}`);
-    } catch (error) {
-      setBackendStatus('error', error instanceof Error ? error.message : '未知错误');
+    } catch (healthError) {
+      setBackendStatus(
+        'error',
+        healthError instanceof Error ? healthError.message : '未知错误',
+      );
     }
   };
 
-  const session = bootstrap.result?.session;
-  const sessionLabel =
-    bootstrap.status === 'loading'
-      ? '恢复中…'
-      : bootstrap.status === 'error'
-        ? '恢复失败'
-        : session?.authenticated
-          ? `已登录：${session.user?.username ?? '未知用户'}`
-          : '未登录';
+  const sessionLabel = loading
+    ? '恢复中…'
+    : error && !session
+      ? '恢复失败'
+      : session?.authenticated
+        ? `已登录：${session.user?.username ?? '未知用户'}`
+        : '未登录';
 
   return (
     <main className="flex min-h-screen items-center justify-center px-6">
@@ -93,13 +75,16 @@ export default function App() {
 
         <section aria-label="会话恢复" className="mt-6 rounded-lg border border-slate-800 p-4">
           <p className="text-sm font-semibold text-slate-200">会话恢复：{sessionLabel}</p>
-          {bootstrap.status === 'ready' && session?.authenticated ? (
+          <p className="mt-2 text-xs text-slate-400">当前模式：{MODE_LABEL[mode]}</p>
+          {session?.authenticated ? (
             <p className="mt-2 text-xs text-slate-400">
-              当前进度：{describePlaythrough(bootstrap.result)}
+              当前进度：{describePlaythrough(playthrough)}
             </p>
           ) : null}
-          {bootstrap.status === 'error' ? (
-            <p className="mt-2 text-xs text-rose-300">会话恢复失败：{bootstrap.error}</p>
+          {error ? (
+            <p className="mt-2 text-xs text-rose-300">
+              会话恢复失败：{error.code}: {error.message}
+            </p>
           ) : null}
         </section>
 

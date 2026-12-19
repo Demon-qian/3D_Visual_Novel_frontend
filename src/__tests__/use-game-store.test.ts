@@ -1,0 +1,302 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/client';
+import type { PlaythroughState } from '../api/playthrough';
+import { initialGameState } from '../store/game-machine';
+import { useGameStore } from '../store/useGameStore';
+
+vi.mock('../api/auth', () => ({
+  login: vi.fn(),
+  logout: vi.fn(),
+}));
+
+vi.mock('../api/session-bootstrap', () => ({
+  bootstrapSession: vi.fn(),
+}));
+
+vi.mock('../api/playthrough', () => ({
+  createPlaythrough: vi.fn(),
+  enterLocation: vi.fn(),
+  fetchCurrentPlaythrough: vi.fn(),
+  interactTrigger: vi.fn(),
+  submitChoice: vi.fn(),
+}));
+
+import { login as loginApi, logout as logoutApi } from '../api/auth';
+import { bootstrapSession } from '../api/session-bootstrap';
+import {
+  createPlaythrough,
+  enterLocation as enterLocationApi,
+  fetchCurrentPlaythrough,
+  interactTrigger as interactTriggerApi,
+  submitChoice as submitChoiceApi,
+} from '../api/playthrough';
+
+const session = {
+  authenticated: true,
+  user: { id: '1', username: 'demo_player', displayName: null },
+  csrfCookieName: 'vn_csrf',
+};
+
+function makePlaythrough(
+  overrides: Partial<PlaythroughState> = {},
+): PlaythroughState {
+  return {
+    playthroughId: '1',
+    status: 'active',
+    version: 1,
+    location: { id: 'loc_library', name: '图书馆', description: null },
+    layout: {
+      id: 'layout_library_v1',
+      locationId: 'loc_library',
+      layoutVersion: 1,
+      schemaVersion: 1,
+      compatibleFromVersion: 1,
+      spawn: { x: 0, y: 0, z: 0, yaw: 0 },
+      geometry: { buildings: [], colliders: [] },
+      triggerZones: [],
+    },
+    currentNodeId: null,
+    endingNodeId: null,
+    endingType: null,
+    visibleNode: null,
+    visibleChoices: [],
+    fragments: [],
+    newFragmentIds: [],
+    ...overrides,
+  };
+}
+
+function current(playthrough: PlaythroughState | null) {
+  return {
+    hasActivePlaythrough: playthrough?.status === 'active',
+    playthrough,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useGameStore.setState(initialGameState);
+});
+
+afterEach(() => {
+  useGameStore.getState().reset();
+});
+
+describe('useGameStore', () => {
+  it('bootstraps an unauthenticated session into the lobby', async () => {
+    vi.mocked(bootstrapSession).mockResolvedValue({
+      session: { authenticated: false, user: null, csrfCookieName: 'vn_csrf' },
+      currentPlaythrough: null,
+    });
+
+    await useGameStore.getState().bootstrap();
+
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'lobby',
+      loading: false,
+      error: null,
+    });
+    expect(useGameStore.getState().session?.authenticated).toBe(false);
+  });
+
+  it('logs in and derives dialogue mode from the current snapshot', async () => {
+    const playthrough = makePlaythrough({
+      version: 2,
+      currentNodeId: 'node_library_01',
+    });
+    vi.mocked(loginApi).mockResolvedValue(session);
+    vi.mocked(fetchCurrentPlaythrough).mockResolvedValue(current(playthrough));
+
+    await useGameStore.getState().login('demo_player', 'secret');
+
+    expect(loginApi).toHaveBeenCalledWith({
+      username: 'demo_player',
+      password: 'secret',
+    });
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'dialogue',
+      session,
+      loading: false,
+      error: null,
+    });
+  });
+
+  it('starts a new game and enters roaming mode', async () => {
+    const playthrough = makePlaythrough();
+    vi.mocked(createPlaythrough).mockResolvedValue(playthrough);
+
+    await useGameStore.getState().startNew();
+
+    expect(createPlaythrough).toHaveBeenCalledTimes(1);
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'roaming',
+      playthrough,
+      loading: false,
+    });
+  });
+
+  it('submits a choice with one idempotency key and clears it after success', async () => {
+    const initial = makePlaythrough({
+      version: 2,
+      currentNodeId: 'node_library_01',
+    });
+    const next = makePlaythrough({ version: 3, currentNodeId: 'node_library_02' });
+    useGameStore.setState({
+      ...initialGameState,
+      session,
+      playthrough: initial,
+      mode: 'dialogue',
+    });
+    vi.mocked(submitChoiceApi).mockResolvedValue(next);
+
+    await useGameStore
+      .getState()
+      .submitChoice('node_library_01', 'choice_library_01_take');
+
+    const request = vi.mocked(submitChoiceApi).mock.calls[0]?.[0];
+    expect(request).toMatchObject({
+      nodeId: 'node_library_01',
+      choiceId: 'choice_library_01_take',
+      expectedVersion: 2,
+    });
+    expect(request?.idempotencyKey).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'dialogue',
+      playthrough: next,
+      pendingChoice: null,
+      loading: false,
+    });
+  });
+
+  it('keeps the pending choice for a network retry and reuses the same key', async () => {
+    const initial = makePlaythrough({
+      version: 2,
+      currentNodeId: 'node_library_01',
+    });
+    useGameStore.setState({
+      ...initialGameState,
+      session,
+      playthrough: initial,
+      mode: 'dialogue',
+    });
+    vi.mocked(submitChoiceApi)
+      .mockRejectedValueOnce(
+        new ApiError(0, { code: 'NETWORK_ERROR', message: '网络失败' }),
+      )
+      .mockResolvedValueOnce(makePlaythrough({ version: 3 }));
+
+    await useGameStore
+      .getState()
+      .submitChoice('node_library_01', 'choice_library_01_take');
+    const pendingChoice = useGameStore.getState().pendingChoice;
+    expect(pendingChoice).not.toBeNull();
+    expect(useGameStore.getState().error?.code).toBe('NETWORK_ERROR');
+
+    await useGameStore.getState().retryPendingChoice();
+
+    expect(vi.mocked(submitChoiceApi).mock.calls[1]?.[0]).toEqual(pendingChoice);
+    expect(useGameStore.getState().pendingChoice).toBeNull();
+    expect(useGameStore.getState().error).toBeNull();
+  });
+
+  it('refetches the current snapshot after a 409 choice conflict', async () => {
+    const initial = makePlaythrough({
+      version: 2,
+      currentNodeId: 'node_library_01',
+    });
+    const refreshed = makePlaythrough({ version: 3, currentNodeId: 'node_library_02' });
+    useGameStore.setState({
+      ...initialGameState,
+      session,
+      playthrough: initial,
+      mode: 'dialogue',
+    });
+    vi.mocked(submitChoiceApi).mockRejectedValue(
+      new ApiError(409, { code: 'VERSION_CONFLICT', message: '版本冲突' }),
+    );
+    vi.mocked(fetchCurrentPlaythrough).mockResolvedValue(current(refreshed));
+
+    await useGameStore
+      .getState()
+      .submitChoice('node_library_01', 'choice_library_01_take');
+
+    expect(fetchCurrentPlaythrough).toHaveBeenCalledTimes(1);
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'dialogue',
+      playthrough: refreshed,
+      pendingChoice: null,
+      error: null,
+    });
+  });
+
+  it('clears the session and returns to the lobby on 401', async () => {
+    useGameStore.setState({
+      ...initialGameState,
+      session,
+      playthrough: makePlaythrough(),
+      mode: 'roaming',
+    });
+    vi.mocked(logoutApi).mockRejectedValue(
+      new ApiError(401, { code: 'UNAUTHENTICATED', message: '未登录' }),
+    );
+
+    await useGameStore.getState().logout();
+
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'lobby',
+      session: null,
+      playthrough: null,
+      error: { code: 'UNAUTHENTICATED', status: 401 },
+    });
+  });
+
+  it('shows a completed trigger node as a dismissible dialogue notice', async () => {
+    const completedNode = {
+      id: 'node_library_done',
+      nodeType: 'completed' as const,
+      endingType: null,
+      speaker: null,
+      text: '公告栏已经查看过了',
+    };
+    const response = makePlaythrough({ visibleNode: completedNode });
+    useGameStore.setState({
+      ...initialGameState,
+      session,
+      playthrough: makePlaythrough(),
+      mode: 'roaming',
+    });
+    vi.mocked(interactTriggerApi).mockResolvedValue(response);
+
+    await useGameStore.getState().interactTrigger('zone_library_notice');
+
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'dialogue',
+      completedNotice: completedNode,
+    });
+    useGameStore.getState().dismissCompletedNotice();
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'roaming',
+      completedNotice: null,
+    });
+  });
+
+  it('uses the current version for enter-location requests', async () => {
+    const initial = makePlaythrough({ version: 4 });
+    const next = makePlaythrough({ version: 5 });
+    useGameStore.setState({
+      ...initialGameState,
+      session,
+      playthrough: initial,
+      mode: 'roaming',
+    });
+    vi.mocked(enterLocationApi).mockResolvedValue(next);
+
+    await useGameStore.getState().enterLocation('loc_library');
+
+    expect(enterLocationApi).toHaveBeenCalledWith({
+      locationId: 'loc_library',
+      expectedVersion: 4,
+    });
+    expect(useGameStore.getState().playthrough).toEqual(next);
+  });
+});
