@@ -1,6 +1,6 @@
 # 3D 视觉小说 · Frontend
 
-前端技术栈：Vite 8 + Three.js + React 19 + Tailwind CSS 4 + Zustand；当前已完成工程底座、typed API wrapper、启动时会话恢复、有限模式状态机/Zustand 与最小业务 UI（登录、大厅、占位漫游、对话、结局、错误重试），浏览器已跑通阶段一跨端最小闭环。API 客户端支持 Cookie 会话、按后端响应动态读取 CSRF Cookie 名并发送 CSRF 请求头。下一步 Three.js 漫游实施计划见 `plans/阶段一-工程底座与契约基线.md`。
+前端技术栈：Vite 8 + Three.js + React 19 + Tailwind CSS 4 + Zustand；当前已完成工程底座、typed API wrapper、启动时会话恢复、有限模式状态机/Zustand、最小业务 UI（登录、大厅、对话、结局、错误重试）以及 Three.js 漫游层（程序化场景、Pointer Lock 第一人称、包围盒碰撞、触发区判定），浏览器已跑通阶段一跨端最小闭环与漫游触发链路。API 客户端支持 Cookie 会话、按后端响应动态读取 CSRF Cookie 名并发送 CSRF 请求头。阶段二实施记录见 `plans/阶段二-3D可漫游.md`。
 
 ## 环境要求
 
@@ -34,4 +34,19 @@ npm run api:check
 
 `verify` 已包含 `api:check`，生成文件与契约不一致会失败。
 
-实施计划与验收清单见 `plans/阶段一-工程底座与契约基线.md`。
+## 3D 漫游层（阶段二）
+
+`src/three/` 只负责渲染与输入，不做任何剧情判定：
+
+- `layout.ts`：布局类型、玩家尺寸常量、`collectSolids`、`checkLayoutSupport`（仅支持后端布局 `schemaVersion = 1` 与 `box` 几何，其他显式拒绝）。
+- `collision.ts`：纯函数 `overlapsPlayerHeight` / `isBlocked` / `resolveCircleSolids` / `moveWithCollision`（圆脚印对 AABB，按 `MAX_SUBSTEP` 子步推进防止穿薄墙）。
+- `trigger.ts`：纯函数 `isInsideZone` / `findActiveZone`。
+- `movement.ts`：纯函数 `clampFrameDelta`（异常或超长帧截断到 0.1s，防瞬移）、`applyLook`（俯仰限幅）、`computeMoveDelta`（按 yaw 计算方向并归一）。
+- `scene.ts`：`buildScene` 按后端下发 `spawn` / `geometry` / `triggerZones` 程序化生成地面、建筑、碰撞体与触发区标记（无外部模型与贴图），`disposeScene` 释放 geometry / material / texture。
+- `roaming-controller.ts`：`RoamingController` 负责 WebGLRenderer、相机、Pointer Lock、键盘与鼠标监听、rAF 循环、resize / 失焦处理与 `dispose()` 清理；触发与交互通过回调交给 store。
+
+操作：点击画面锁定视角，WASD 移动、鼠标转向，进入触发区后按 E 或点击交互；`Esc` 退出锁定后显示“点击画面锁定视角后开始漫游”遮罩。请求进行中（`loading` / `pendingChoice`）暂停移动与交互；进入对话/结局模式时组件卸载并释放全部资源。布局不支持或 WebGL 不可用时显示可读错误，不静默降级。
+
+相关单测：`src/__tests__/{collision,trigger,movement,scene,roaming-controller}.test.ts` 与 `GameUI.test.tsx`（漫游接线与 StrictMode 卸载清理）。
+
+实施计划与验收清单见 `plans/阶段一-工程底座与契约基线.md` 与 `plans/阶段二-3D可漫游.md`。

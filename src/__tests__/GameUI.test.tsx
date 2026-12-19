@@ -31,6 +31,27 @@ vi.mock('../store/useGameStore', () => ({
     selector(fakeState),
 }));
 
+const { controllerInstances } = vi.hoisted(() => ({
+  controllerInstances: [] as { disposed: number }[],
+}));
+
+// 漫游控制器的真实生命周期由 roaming-controller 单测覆盖，这里只验证 UI 接线与卸载清理。
+vi.mock('../three/roaming-controller', () => {
+  class FakeRoamingController {
+    disposed = 0;
+
+    constructor() {
+      controllerInstances.push(this);
+    }
+
+    dispose(): void {
+      this.disposed += 1;
+    }
+  }
+
+  return { RoamingController: FakeRoamingController };
+});
+
 function setState(overrides: Partial<GameStore> = {}): void {
   fakeState = {
     ...initialGameState,
@@ -77,6 +98,7 @@ function playthrough(
 beforeEach(() => {
   vi.clearAllMocks();
   clearCsrfCookieName();
+  controllerInstances.length = 0;
   useAppStore.setState({ backendStatus: 'idle', backendMessage: null });
   setState();
 });
@@ -114,7 +136,7 @@ describe('game UI', () => {
     expect(actions.logout).toHaveBeenCalledTimes(1);
   });
 
-  it('shows roaming location and trigger actions', () => {
+  it('shows the roaming stage and lobby actions', () => {
     setState({
       session,
       mode: 'roaming',
@@ -123,11 +145,34 @@ describe('game UI', () => {
     render(<App />);
 
     expect(screen.getByText(/图书馆 · loc_library/)).toBeTruthy();
+    expect(screen.getByTestId('roaming-canvas')).toBeTruthy();
+    expect(screen.getByText('点击画面锁定视角后开始漫游')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '进入地点' }));
-    fireEvent.click(screen.getByRole('button', { name: '查看公告栏' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回大厅' }));
 
     expect(actions.enterLocation).toHaveBeenCalledWith('loc_library');
-    expect(actions.interactTrigger).toHaveBeenCalledWith('zone_library_notice');
+    expect(actions.returnToLobby).toHaveBeenCalledTimes(1);
+  });
+
+  it('disposes roaming controllers on unmount under StrictMode', () => {
+    setState({
+      session,
+      mode: 'roaming',
+      playthrough: playthrough(),
+    });
+    const view = render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+
+    expect(controllerInstances.length).toBeGreaterThan(0);
+
+    view.unmount();
+
+    for (const instance of controllerInstances) {
+      expect(instance.disposed).toBe(1);
+    }
   });
 
   it('shows dialogue choices and submits the selected option', () => {

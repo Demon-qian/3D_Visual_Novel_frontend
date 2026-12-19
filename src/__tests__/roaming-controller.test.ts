@@ -1,0 +1,411 @@
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { PLAYER_RADIUS, type SceneLayout, type TriggerZone } from '../three/layout';
+import {
+  RoamingController,
+  type RendererLike,
+  type RoamingControllerOptions,
+  type RoamingHandlers,
+} from '../three/roaming-controller';
+import { makeLayout } from './layout-fixture';
+
+interface FrameDriver {
+  requestFrame: (callback: (time: number) => void) => number;
+  cancelFrame: (handle: number) => void;
+  run: (time: number) => void;
+  cancelled: number[];
+  pending: () => boolean;
+}
+
+function createFrameDriver(): FrameDriver {
+  let callback: ((time: number) => void) | null = null;
+  let handle = 0;
+  const cancelled: number[] = [];
+  return {
+    requestFrame: (next) => {
+      callback = next;
+      handle += 1;
+      return handle;
+    },
+    cancelFrame: (cancelledHandle) => {
+      cancelled.push(cancelledHandle);
+      callback = null;
+    },
+    run: (time) => {
+      const current = callback;
+      callback = null;
+      current?.(time);
+    },
+    cancelled,
+    pending: () => callback !== null,
+  };
+}
+
+function createCanvas(width = 640, height = 360): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  Object.defineProperty(canvas, 'clientWidth', { value: width, configurable: true });
+  Object.defineProperty(canvas, 'clientHeight', { value: height, configurable: true });
+  document.body.appendChild(canvas);
+  return canvas;
+}
+
+function setPointerLockElement(element: Element | null): void {
+  Object.defineProperty(document, 'pointerLockElement', {
+    value: element,
+    configurable: true,
+  });
+  document.dispatchEvent(new Event('pointerlockchange'));
+}
+
+function pressKey(type: 'keydown' | 'keyup', code: string): void {
+  window.dispatchEvent(new KeyboardEvent(type, { code }));
+}
+
+function mouseMove(movementX: number, movementY: number): void {
+  const event = new MouseEvent('mousemove');
+  Object.defineProperty(event, 'movementX', { value: movementX });
+  Object.defineProperty(event, 'movementY', { value: movementY });
+  document.dispatchEvent(event);
+}
+
+const controllers: RoamingController[] = [];
+
+interface Harness {
+  canvas: HTMLCanvasElement;
+  frames: FrameDriver;
+  renderer: {
+    setSize: Mock<RendererLike['setSize']>;
+    setPixelRatio: Mock<RendererLike['setPixelRatio']>;
+    render: Mock<RendererLike['render']>;
+    dispose: Mock<RendererLike['dispose']>;
+  };
+  handlers: RoamingHandlers;
+  onActiveZoneChange: Mock<(zone: TriggerZone | null) => void>;
+  onInteract: Mock<(triggerId: string) => void>;
+  onLockChange: Mock<(locked: boolean) => void>;
+  onError: Mock<(message: string) => void>;
+  controller: RoamingController;
+  setPaused: (value: boolean) => void;
+}
+
+function createHarness(layout: SceneLayout = makeLayout()): Harness {
+  const canvas = createCanvas();
+  const frames = createFrameDriver();
+  const renderer = {
+    setSize: vi.fn<RendererLike['setSize']>(),
+    setPixelRatio: vi.fn<RendererLike['setPixelRatio']>(),
+    render: vi.fn<RendererLike['render']>(),
+    dispose: vi.fn<RendererLike['dispose']>(),
+  };
+  let paused = false;
+  const onActiveZoneChange = vi.fn<(zone: TriggerZone | null) => void>();
+  const onInteract = vi.fn<(triggerId: string) => void>();
+  const onLockChange = vi.fn<(locked: boolean) => void>();
+  const onError = vi.fn<(message: string) => void>();
+  const handlers: RoamingHandlers = {
+    isPaused: () => paused,
+    onActiveZoneChange,
+    onInteract,
+    onLockChange,
+    onError,
+  };
+  const options: RoamingControllerOptions = {
+    canvas,
+    layout,
+    handlers,
+    createRenderer: () => renderer,
+    requestFrame: frames.requestFrame,
+    cancelFrame: frames.cancelFrame,
+  };
+  const controller = new RoamingController(options);
+  controllers.push(controller);
+  return {
+    canvas,
+    frames,
+    renderer,
+    handlers,
+    onActiveZoneChange,
+    onInteract,
+    onLockChange,
+    onError,
+    controller,
+    setPaused: (value) => {
+      paused = value;
+    },
+  };
+}
+
+afterEach(() => {
+  for (const controller of controllers.splice(0)) {
+    controller.dispose();
+  }
+  document.body.replaceChildren();
+  Reflect.deleteProperty(document, 'pointerLockElement');
+  Reflect.deleteProperty(document, 'exitPointerLock');
+  vi.restoreAllMocks();
+});
+
+describe('roaming controller lifecycle', () => {
+  it('renders once, keeps requesting frames and releases everything on dispose', () => {
+    const { frames, renderer, controller } = createHarness();
+
+    expect(renderer.setPixelRatio).toHaveBeenCalled();
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+    expect(frames.pending()).toBe(true);
+
+    frames.run(1000);
+    expect(renderer.render).toHaveBeenCalledTimes(2);
+
+    controller.dispose();
+
+    expect(frames.cancelled).toHaveLength(1);
+    expect(frames.pending()).toBe(false);
+    expect(renderer.dispose).toHaveBeenCalledTimes(1);
+
+    const renderCount = renderer.render.mock.calls.length;
+    frames.run(1100);
+    expect(renderer.render).toHaveBeenCalledTimes(renderCount);
+  });
+
+  it('throws for an unsupported layout schema', () => {
+    const canvas = createCanvas();
+
+    expect(
+      () =>
+        new RoamingController({
+          canvas,
+          layout: makeLayout({ schemaVersion: 2 }),
+          handlers: {
+            isPaused: () => false,
+            onActiveZoneChange: vi.fn(),
+            onInteract: vi.fn(),
+          },
+          createRenderer: () => ({
+            setSize: vi.fn(),
+            setPixelRatio: vi.fn(),
+            render: vi.fn(),
+            dispose: vi.fn(),
+          }),
+          requestFrame: () => 1,
+          cancelFrame: () => undefined,
+        }),
+    ).toThrow(/schemaVersion/);
+  });
+
+  it('updates the renderer size on window resize', () => {
+    const { renderer } = createHarness();
+    renderer.setSize.mockClear();
+
+    window.dispatchEvent(new Event('resize'));
+
+    expect(renderer.setSize).toHaveBeenCalledWith(640, 360, false);
+  });
+
+  it('exits pointer lock and stops listening after dispose', () => {
+    const { canvas, controller, onInteract } = createHarness();
+    const exitPointerLock = vi.fn();
+    Object.defineProperty(document, 'exitPointerLock', {
+      value: exitPointerLock,
+      configurable: true,
+    });
+    const requestPointerLock = vi.fn(() => Promise.resolve());
+    canvas.requestPointerLock = requestPointerLock;
+    setPointerLockElement(canvas);
+    controller.dispose();
+
+    expect(exitPointerLock).toHaveBeenCalledTimes(1);
+
+    pressKey('keydown', 'KeyE');
+    canvas.dispatchEvent(new MouseEvent('click'));
+
+    expect(onInteract).not.toHaveBeenCalled();
+    expect(requestPointerLock).not.toHaveBeenCalled();
+  });
+});
+
+describe('roaming controller movement', () => {
+  it('does not move without pointer lock', () => {
+    const { frames, controller } = createHarness();
+
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+
+    expect(controller.getPlayerPosition().z).toBeCloseTo(0, 6);
+  });
+
+  it('moves forward on the second frame once locked', () => {
+    const { canvas, frames, controller } = createHarness();
+    setPointerLockElement(canvas);
+
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(0, 6);
+    frames.run(1100);
+
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.4, 5);
+  });
+
+  it('clamps long frames instead of teleporting', () => {
+    const { canvas, frames, controller } = createHarness();
+    setPointerLockElement(canvas);
+
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+    frames.run(1_000_000);
+
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.8, 5);
+  });
+
+  it('stops at colliders', () => {
+    const layout = makeLayout({
+      geometry: {
+        buildings: [],
+        colliders: [
+          {
+            id: 'wall',
+            type: 'box',
+            bounds: { minX: -5, maxX: 5, minY: 0, maxY: 3, minZ: -2, maxZ: -1 },
+          },
+        ],
+      },
+    });
+    const { canvas, frames, controller } = createHarness(layout);
+    setPointerLockElement(canvas);
+
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+    frames.run(1200);
+    frames.run(1300);
+
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-1 + PLAYER_RADIUS, 5);
+  });
+
+  it('freezes movement while a request is in flight', () => {
+    const { canvas, frames, controller, setPaused } = createHarness();
+    setPointerLockElement(canvas);
+    setPaused(true);
+
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+
+    expect(controller.getPlayerPosition().z).toBeCloseTo(0, 6);
+  });
+
+  it('clears pressed keys on blur and on unlock', () => {
+    const { canvas, frames, controller, onLockChange } = createHarness();
+    setPointerLockElement(canvas);
+    pressKey('keydown', 'KeyW');
+    window.dispatchEvent(new Event('blur'));
+    frames.run(1000);
+    frames.run(1100);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(0, 6);
+
+    pressKey('keydown', 'KeyW');
+    setPointerLockElement(null);
+    expect(onLockChange).toHaveBeenLastCalledWith(false);
+    frames.run(1200);
+    frames.run(1300);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(0, 6);
+  });
+
+  it('turns the camera with the mouse only while locked', () => {
+    const { canvas, controller } = createHarness();
+
+    mouseMove(100, 0);
+    expect(controller.getLook().yaw).toBeCloseTo(0, 6);
+
+    setPointerLockElement(canvas);
+    mouseMove(100, 0);
+
+    expect(controller.getLook().yaw).toBeLessThan(0);
+  });
+});
+
+describe('roaming controller triggers', () => {
+  it('reports the active zone and clears it after leaving', () => {
+    const { canvas, frames, controller, onActiveZoneChange } = createHarness();
+
+    frames.run(1000);
+    expect(onActiveZoneChange).toHaveBeenCalledTimes(1);
+    expect(onActiveZoneChange.mock.calls[0]?.[0]?.id).toBe('zone_test');
+    expect(controller.getActiveZone()?.id).toBe('zone_test');
+
+    setPointerLockElement(canvas);
+    pressKey('keydown', 'KeyS');
+    frames.run(1100);
+    frames.run(1200);
+    frames.run(1300);
+
+    expect(controller.getActiveZone()).toBeNull();
+    expect(onActiveZoneChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('interacts on E while locked inside a zone', () => {
+    const { canvas, frames, onInteract } = createHarness();
+    setPointerLockElement(canvas);
+    frames.run(1000);
+
+    pressKey('keydown', 'KeyE');
+
+    expect(onInteract).toHaveBeenCalledWith('zone_test');
+  });
+
+  it('ignores E when unlocked, outside a zone or paused', () => {
+    const unlocked = createHarness();
+    unlocked.frames.run(1000);
+    pressKey('keydown', 'KeyE');
+    expect(unlocked.onInteract).not.toHaveBeenCalled();
+
+    const outside = createHarness(
+      makeLayout({
+        triggerZones: [
+          {
+            id: 'zone_far',
+            bounds: { minX: 20, minY: 0, minZ: 20, maxX: 22, maxY: 2, maxZ: 22 },
+            prompt: '远处',
+            entryNodeId: 'node_entry',
+            completedNodeId: 'node_done',
+          },
+        ],
+      }),
+    );
+    setPointerLockElement(outside.canvas);
+    outside.frames.run(1000);
+    pressKey('keydown', 'KeyE');
+    expect(outside.onInteract).not.toHaveBeenCalled();
+
+    const paused = createHarness();
+    setPointerLockElement(paused.canvas);
+    paused.setPaused(true);
+    paused.frames.run(1000);
+    pressKey('keydown', 'KeyE');
+    expect(paused.onInteract).not.toHaveBeenCalled();
+  });
+
+  it('requests pointer lock on click and interacts on click while locked', () => {
+    const { canvas, frames, onInteract } = createHarness();
+    const requestPointerLock = vi.fn(() => Promise.resolve());
+    canvas.requestPointerLock = requestPointerLock;
+
+    canvas.dispatchEvent(new MouseEvent('click'));
+    expect(requestPointerLock).toHaveBeenCalledTimes(1);
+    expect(onInteract).not.toHaveBeenCalled();
+
+    setPointerLockElement(canvas);
+    frames.run(1000);
+    canvas.dispatchEvent(new MouseEvent('click'));
+
+    expect(onInteract).toHaveBeenCalledWith('zone_test');
+  });
+
+  it('reports an error when pointer lock is unavailable', () => {
+    const { canvas, onError } = createHarness();
+
+    canvas.dispatchEvent(new MouseEvent('click'));
+
+    expect(onError).toHaveBeenCalledWith('当前浏览器不支持鼠标锁定，无法漫游');
+  });
+});

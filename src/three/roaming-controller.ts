@@ -1,0 +1,372 @@
+import * as THREE from 'three';
+import { moveWithCollision } from './collision';
+import {
+  checkLayoutSupport,
+  collectSolids,
+  EYE_HEIGHT,
+  PLAYER_RADIUS,
+  type SceneLayout,
+  type Solid,
+  type TriggerZone,
+} from './layout';
+import {
+  applyLook,
+  clampFrameDelta,
+  computeMoveDelta,
+  createMoveInput,
+  type MoveInput,
+} from './movement';
+import { buildScene, type BuiltScene } from './scene';
+import { findActiveZone } from './trigger';
+
+export interface RendererLike {
+  setSize(width: number, height: number, updateStyle?: boolean): void;
+  setPixelRatio(ratio: number): void;
+  render(scene: THREE.Scene, camera: THREE.Camera): void;
+  dispose(): void;
+}
+
+export type RendererFactory = (canvas: HTMLCanvasElement) => RendererLike;
+
+export interface RoamingHandlers {
+  /** 请求进行中（loading / pendingChoice）时暂停移动与触发检测。 */
+  isPaused: () => boolean;
+  onActiveZoneChange: (zone: TriggerZone | null) => void;
+  onInteract: (triggerId: string) => void;
+  onLockChange?: (locked: boolean) => void;
+  onError?: (message: string) => void;
+}
+
+export interface RoamingControllerOptions {
+  canvas: HTMLCanvasElement;
+  layout: SceneLayout;
+  handlers: RoamingHandlers;
+  createRenderer?: RendererFactory;
+  requestFrame?: (callback: (time: number) => void) => number;
+  cancelFrame?: (handle: number) => void;
+}
+
+const INTERACT_KEY = 'KeyE';
+const MAX_PIXEL_RATIO = 2;
+
+function createWebGLRenderer(canvas: HTMLCanvasElement): RendererLike {
+  return new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
+}
+
+function setMoveKey(input: MoveInput, code: string, pressed: boolean): boolean {
+  switch (code) {
+    case 'KeyW':
+      input.forward = pressed;
+      return true;
+    case 'KeyS':
+      input.backward = pressed;
+      return true;
+    case 'KeyA':
+      input.left = pressed;
+      return true;
+    case 'KeyD':
+      input.right = pressed;
+      return true;
+    default:
+      return false;
+  }
+}
+
+/**
+ * 漫游层控制器：只负责第一人称相机、输入、碰撞与触发区检测；
+ * 剧情推进一律通过回调交给 store，不在此做任何剧情判定。
+ */
+export class RoamingController {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly doc: Document;
+  private readonly view: Window & typeof globalThis;
+  private readonly handlers: RoamingHandlers;
+  private readonly builtScene: BuiltScene;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly renderer: RendererLike;
+  private readonly solids: readonly Solid[];
+  private readonly zones: readonly TriggerZone[];
+  private readonly input: MoveInput = createMoveInput();
+  private readonly requestFrame: (callback: (time: number) => void) => number;
+  private readonly cancelFrame: (handle: number) => void;
+  private readonly player: { x: number; y: number; z: number; yaw: number; pitch: number };
+  private activeZone: TriggerZone | null = null;
+  private locked = false;
+  private disposed = false;
+  private frameHandle: number | null = null;
+  private lastTime: number | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+
+  constructor(options: RoamingControllerOptions) {
+    const unsupported = checkLayoutSupport(options.layout);
+    if (unsupported) {
+      throw new Error(unsupported);
+    }
+    const doc = options.canvas.ownerDocument;
+    const view = doc.defaultView;
+    if (!view) {
+      throw new Error('缺少窗口上下文，无法初始化漫游层');
+    }
+    this.canvas = options.canvas;
+    this.doc = doc;
+    this.view = view;
+    this.handlers = options.handlers;
+    this.renderer = (options.createRenderer ?? createWebGLRenderer)(options.canvas);
+    this.builtScene = buildScene(options.layout);
+    this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 500);
+    this.camera.rotation.order = 'YXZ';
+    this.solids = collectSolids(options.layout);
+    this.zones = options.layout.triggerZones;
+    const spawn = options.layout.spawn;
+    this.player = { x: spawn.x, y: spawn.y, z: spawn.z, yaw: spawn.yaw, pitch: 0 };
+    this.requestFrame =
+      options.requestFrame ?? ((callback) => view.requestAnimationFrame(callback));
+    this.cancelFrame =
+      options.cancelFrame ?? ((handle) => view.cancelAnimationFrame(handle));
+
+    this.renderer.setPixelRatio(Math.min(view.devicePixelRatio || 1, MAX_PIXEL_RATIO));
+    this.handleResize();
+    this.syncCamera();
+
+    this.canvas.addEventListener('click', this.handleCanvasClick);
+    this.doc.addEventListener('pointerlockchange', this.handleLockChange);
+    this.doc.addEventListener('pointerlockerror', this.handleLockError);
+    this.doc.addEventListener('mousemove', this.handleMouseMove);
+    this.view.addEventListener('keydown', this.handleKeyDown);
+    this.view.addEventListener('keyup', this.handleKeyUp);
+    this.view.addEventListener('blur', this.handleBlur);
+    this.view.addEventListener('resize', this.handleResize);
+    if (typeof view.ResizeObserver === 'function') {
+      this.resizeObserver = new view.ResizeObserver(() => {
+        this.handleResize();
+      });
+      this.resizeObserver.observe(this.canvas);
+    }
+
+    this.renderer.render(this.builtScene.scene, this.camera);
+    this.scheduleFrame();
+  }
+
+  getPlayerPosition(): { x: number; y: number; z: number } {
+    return { x: this.player.x, y: this.player.y, z: this.player.z };
+  }
+
+  getLook(): { yaw: number; pitch: number } {
+    return { yaw: this.player.yaw, pitch: this.player.pitch };
+  }
+
+  getActiveZone(): TriggerZone | null {
+    return this.activeZone;
+  }
+
+  isPointerLocked(): boolean {
+    return this.locked;
+  }
+
+  dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    if (this.frameHandle !== null) {
+      this.cancelFrame(this.frameHandle);
+      this.frameHandle = null;
+    }
+    this.canvas.removeEventListener('click', this.handleCanvasClick);
+    this.doc.removeEventListener('pointerlockchange', this.handleLockChange);
+    this.doc.removeEventListener('pointerlockerror', this.handleLockError);
+    this.doc.removeEventListener('mousemove', this.handleMouseMove);
+    this.view.removeEventListener('keydown', this.handleKeyDown);
+    this.view.removeEventListener('keyup', this.handleKeyUp);
+    this.view.removeEventListener('blur', this.handleBlur);
+    this.view.removeEventListener('resize', this.handleResize);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    if (this.doc.pointerLockElement === this.canvas && typeof this.doc.exitPointerLock === 'function') {
+      this.doc.exitPointerLock();
+    }
+    this.locked = false;
+    this.clearInput();
+    this.builtScene.dispose();
+    this.renderer.dispose();
+  }
+
+  private readonly handleFrame = (time: number): void => {
+    this.frameHandle = null;
+    if (this.disposed) {
+      return;
+    }
+    const deltaSeconds =
+      this.lastTime === null ? 0 : clampFrameDelta((time - this.lastTime) / 1000);
+    this.lastTime = time;
+    if (this.locked && !this.handlers.isPaused()) {
+      const delta = computeMoveDelta(this.input, this.player.yaw, deltaSeconds);
+      if (delta.dx !== 0 || delta.dz !== 0) {
+        const next = moveWithCollision(
+          { x: this.player.x, z: this.player.z },
+          delta,
+          this.solids,
+          this.player.y,
+          PLAYER_RADIUS,
+        );
+        this.player.x = next.x;
+        this.player.z = next.z;
+      }
+    }
+    this.updateActiveZone();
+    this.syncCamera();
+    this.renderer.render(this.builtScene.scene, this.camera);
+    this.scheduleFrame();
+  };
+
+  private scheduleFrame(): void {
+    if (this.disposed || this.frameHandle !== null) {
+      return;
+    }
+    this.frameHandle = this.requestFrame(this.handleFrame);
+  }
+
+  private syncCamera(): void {
+    this.camera.position.set(this.player.x, this.player.y + EYE_HEIGHT, this.player.z);
+    this.camera.rotation.set(this.player.pitch, this.player.yaw, 0);
+  }
+
+  private updateActiveZone(): void {
+    const zone = findActiveZone(this.zones, this.player);
+    if ((zone?.id ?? null) === (this.activeZone?.id ?? null)) {
+      return;
+    }
+    this.activeZone = zone;
+    this.handlers.onActiveZoneChange(zone);
+  }
+
+  private clearInput(): void {
+    this.input.forward = false;
+    this.input.backward = false;
+    this.input.left = false;
+    this.input.right = false;
+  }
+
+  private tryInteract(): boolean {
+    if (this.disposed || !this.locked || this.handlers.isPaused()) {
+      return false;
+    }
+    const zone = this.activeZone;
+    if (!zone) {
+      return false;
+    }
+    this.handlers.onInteract(zone.id);
+    return true;
+  }
+
+  private requestPointerLock(): void {
+    const canvas = this.canvas;
+    if (typeof canvas.requestPointerLock !== 'function') {
+      this.handlers.onError?.('当前浏览器不支持鼠标锁定，无法漫游');
+      return;
+    }
+    try {
+      const result: unknown = canvas.requestPointerLock();
+      if (result instanceof Promise) {
+        void result.catch(() => {
+          this.handlers.onError?.('鼠标锁定失败，请再次点击画面');
+        });
+      }
+    } catch {
+      this.handlers.onError?.('鼠标锁定失败，请再次点击画面');
+    }
+  }
+
+  private readonly handleCanvasClick = (): void => {
+    if (this.disposed) {
+      return;
+    }
+    if (this.locked) {
+      this.tryInteract();
+      return;
+    }
+    this.requestPointerLock();
+  };
+
+  private readonly handleLockChange = (): void => {
+    if (this.disposed) {
+      return;
+    }
+    const locked = this.doc.pointerLockElement === this.canvas;
+    if (locked === this.locked) {
+      return;
+    }
+    this.locked = locked;
+    if (!locked) {
+      this.clearInput();
+    }
+    this.handlers.onLockChange?.(locked);
+  };
+
+  private readonly handleLockError = (): void => {
+    if (this.disposed) {
+      return;
+    }
+    this.handlers.onError?.('鼠标锁定失败，请再次点击画面');
+  };
+
+  private readonly handleMouseMove = (event: MouseEvent): void => {
+    if (this.disposed || !this.locked) {
+      return;
+    }
+    const next = applyLook(
+      this.player.yaw,
+      this.player.pitch,
+      event.movementX,
+      event.movementY,
+    );
+    this.player.yaw = next.yaw;
+    this.player.pitch = next.pitch;
+  };
+
+  private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (this.disposed) {
+      return;
+    }
+    if (event.code === INTERACT_KEY) {
+      if (!event.repeat && this.tryInteract()) {
+        event.preventDefault();
+      }
+      return;
+    }
+    if (setMoveKey(this.input, event.code, true) && this.locked) {
+      event.preventDefault();
+    }
+  };
+
+  private readonly handleKeyUp = (event: KeyboardEvent): void => {
+    if (this.disposed) {
+      return;
+    }
+    if (setMoveKey(this.input, event.code, false) && this.locked) {
+      event.preventDefault();
+    }
+  };
+
+  private readonly handleBlur = (): void => {
+    this.clearInput();
+  };
+
+  private readonly handleResize = (): void => {
+    if (this.disposed) {
+      return;
+    }
+    const width = this.canvas.clientWidth;
+    const height = this.canvas.clientHeight;
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+  };
+}
