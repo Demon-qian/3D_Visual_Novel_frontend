@@ -1,8 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { fetchHealth } from './api/client';
 import type { PlaythroughState } from './api/playthrough';
+import { AuthPanel } from './components/AuthPanel';
+import { EndingPanel } from './components/EndingPanel';
+import { ErrorBanner } from './components/ErrorBanner';
+import { LobbyPanel } from './components/LobbyPanel';
+import { RoamingPanel } from './components/RoamingPanel';
 import { useAppStore, type BackendStatus } from './store/useAppStore';
 import { useGameStore } from './store/useGameStore';
+import { DialoguePanel } from './vn/DialoguePanel';
 
 const STATUS_LABEL: Record<BackendStatus, string> = {
   idle: '尚未检查',
@@ -40,21 +46,36 @@ export default function App() {
   const error = useGameStore((state) => state.error);
   const loading = useGameStore((state) => state.loading);
   const bootstrap = useGameStore((state) => state.bootstrap);
+  const healthController = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    void bootstrap();
+    const controller = new AbortController();
+    void bootstrap(controller.signal);
+    return () => controller.abort();
   }, [bootstrap]);
 
+  useEffect(
+    () => () => {
+      healthController.current?.abort();
+    },
+    [],
+  );
+
   const handleCheckHealth = async (): Promise<void> => {
+    healthController.current?.abort();
+    const controller = new AbortController();
+    healthController.current = controller;
     setBackendStatus('checking');
     try {
-      const health = await fetchHealth();
+      const health = await fetchHealth(controller.signal);
       setBackendStatus('ok', `${health.status} · ${health.service}`);
     } catch (healthError) {
-      setBackendStatus(
-        'error',
-        healthError instanceof Error ? healthError.message : '未知错误',
-      );
+      if (!controller.signal.aborted) {
+        setBackendStatus(
+          'error',
+          healthError instanceof Error ? healthError.message : '未知错误',
+        );
+      }
     }
   };
 
@@ -81,12 +102,21 @@ export default function App() {
               当前进度：{describePlaythrough(playthrough)}
             </p>
           ) : null}
-          {error ? (
-            <p className="mt-2 text-xs text-rose-300">
-              会话恢复失败：{error.code}: {error.message}
-            </p>
-          ) : null}
         </section>
+
+        <ErrorBanner />
+
+        {!session?.authenticated ? (
+          <AuthPanel />
+        ) : mode === 'lobby' ? (
+          <LobbyPanel />
+        ) : mode === 'roaming' ? (
+          <RoamingPanel />
+        ) : mode === 'dialogue' ? (
+          <DialoguePanel />
+        ) : (
+          <EndingPanel />
+        )}
 
         <div className="mt-6 flex items-center gap-3">
           <button

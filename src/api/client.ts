@@ -1,4 +1,5 @@
 import type { components } from './schema';
+import { responseRequestId } from './guards';
 
 export type HealthResponse = components['schemas']['HealthResponseDto'];
 export type ErrorResponse = components['schemas']['ErrorResponseDto'];
@@ -90,6 +91,7 @@ export interface RequestOptions {
   body?: unknown;
   signal?: AbortSignal;
   timeoutMs?: number;
+  guard?: (data: unknown) => boolean;
 }
 
 export function buildApiUrl(path: string, baseUrl: string = API_BASE_URL): string {
@@ -132,7 +134,7 @@ function emitApiEvent(name: string, error: ApiError): void {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', headers, body, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+  const { method = 'GET', headers, body, signal, timeoutMs = DEFAULT_TIMEOUT_MS, guard } = options;
   const controller = new AbortController();
   let timedOut = false;
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -192,6 +194,15 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
         emitApiEvent(API_EVENTS.conflict, error);
       }
       throw error;
+    }
+
+    if (guard && !guard(data)) {
+      const requestId = responseRequestId(data);
+      throw new ApiError(500, {
+        code: 'INVALID_RESPONSE',
+        message: '服务端响应结构不合法',
+        ...(requestId ? { requestId } : {}),
+      });
     }
 
     return data as T;

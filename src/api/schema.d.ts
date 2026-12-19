@@ -401,6 +401,11 @@ export interface components {
         };
         EnterLocationDto: {
             /**
+             * @description 目标 playthrough ID（字符串形式的自增主键）
+             * @example 1
+             */
+            playthroughId: string;
+            /**
              * @description 目标地点业务 ID
              * @example loc_library
              */
@@ -412,6 +417,11 @@ export interface components {
             expectedVersion: number;
         };
         SubmitChoiceDto: {
+            /**
+             * @description 目标 playthrough ID（字符串形式的自增主键）
+             * @example 1
+             */
+            playthroughId: string;
             /**
              * @description 当前可见节点 ID
              * @example node_library_01
@@ -434,6 +444,11 @@ export interface components {
             idempotencyKey: string;
         };
         InteractTriggerDto: {
+            /**
+             * @description 目标 playthrough ID（字符串形式的自增主键）
+             * @example 1
+             */
+            playthroughId: string;
             /**
              * @description 当前 playthrough 版本（乐观锁）
              * @example 1

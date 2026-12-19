@@ -132,6 +132,7 @@ describe('game machine', () => {
 
   it('tracks a pending choice until it is cleared or replaced by a snapshot', () => {
     const pendingChoice = {
+      playthroughId: '1',
       nodeId: 'node_library_01',
       choiceId: 'choice_library_01_take',
       expectedVersion: 2,

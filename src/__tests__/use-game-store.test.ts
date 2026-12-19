@@ -155,6 +155,7 @@ describe('useGameStore', () => {
 
     const request = vi.mocked(submitChoiceApi).mock.calls[0]?.[0];
     expect(request).toMatchObject({
+      playthroughId: '1',
       nodeId: 'node_library_01',
       choiceId: 'choice_library_01_take',
       expectedVersion: 2,
@@ -294,9 +295,55 @@ describe('useGameStore', () => {
     await useGameStore.getState().enterLocation('loc_library');
 
     expect(enterLocationApi).toHaveBeenCalledWith({
+      playthroughId: '1',
       locationId: 'loc_library',
       expectedVersion: 4,
     });
     expect(useGameStore.getState().playthrough).toEqual(next);
+  });
+
+  it('keeps the session when returning to the lobby from an ending', () => {
+    useGameStore.setState({
+      ...initialGameState,
+      session,
+      playthrough: makePlaythrough({
+        status: 'ended',
+        endingNodeId: 'ending_library_true',
+      }),
+      mode: 'ending',
+    });
+
+    useGameStore.getState().returnToLobby();
+
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'lobby',
+      session,
+      playthrough: null,
+      completedNotice: null,
+      error: null,
+    });
+  });
+
+  it('aborts a bootstrap request without leaving an error or loading state', async () => {
+    const controller = new AbortController();
+    vi.mocked(bootstrapSession).mockImplementation(
+      (signal?: AbortSignal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            reject(new ApiError(0, { code: 'REQUEST_ABORTED', message: '请求已取消' }));
+          });
+        }),
+    );
+
+    const pending = useGameStore.getState().bootstrap(controller.signal);
+    controller.abort();
+    await pending;
+
+    expect(useGameStore.getState()).toMatchObject({
+      error: null,
+      loading: false,
+      session: null,
+      mode: 'lobby',
+    });
   });
 });

@@ -1,0 +1,260 @@
+import { StrictMode } from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../App';
+import { clearCsrfCookieName, getCsrfCookieName } from '../api/client';
+import type { PlaythroughState } from '../api/playthrough';
+import { initialGameState } from '../store/game-machine';
+import type { GameStore } from '../store/useGameStore';
+import { useAppStore } from '../store/useAppStore';
+
+const actions = {
+  bootstrap: vi.fn().mockResolvedValue(undefined),
+  login: vi.fn().mockResolvedValue(undefined),
+  logout: vi.fn().mockResolvedValue(undefined),
+  refreshCurrent: vi.fn().mockResolvedValue(undefined),
+  startNew: vi.fn().mockResolvedValue(undefined),
+  enterLocation: vi.fn().mockResolvedValue(undefined),
+  interactTrigger: vi.fn().mockResolvedValue(undefined),
+  submitChoice: vi.fn().mockResolvedValue(undefined),
+  retryPendingChoice: vi.fn().mockResolvedValue(undefined),
+  returnToLobby: vi.fn(),
+  dismissCompletedNotice: vi.fn(),
+  clearError: vi.fn(),
+  reset: vi.fn(),
+};
+
+let fakeState: GameStore;
+
+vi.mock('../store/useGameStore', () => ({
+  useGameStore: (selector: (state: GameStore) => unknown): unknown =>
+    selector(fakeState),
+}));
+
+function setState(overrides: Partial<GameStore> = {}): void {
+  fakeState = {
+    ...initialGameState,
+    ...actions,
+    ...overrides,
+  };
+}
+
+const session = {
+  authenticated: true,
+  user: { id: '1', username: 'demo_player', displayName: null },
+  csrfCookieName: 'vn_csrf',
+};
+
+function playthrough(
+  overrides: Partial<PlaythroughState> = {},
+): PlaythroughState {
+  return {
+    playthroughId: '1',
+    status: 'active',
+    version: 2,
+    location: { id: 'loc_library', name: '图书馆', description: null },
+    layout: {
+      id: 'layout_library_v1',
+      locationId: 'loc_library',
+      layoutVersion: 1,
+      schemaVersion: 1,
+      compatibleFromVersion: 1,
+      spawn: { x: 0, y: 0, z: 0, yaw: 0 },
+      geometry: { buildings: [], colliders: [] },
+      triggerZones: [{ id: 'zone_library_notice', prompt: '查看公告栏' }],
+    },
+    currentNodeId: null,
+    endingNodeId: null,
+    endingType: null,
+    visibleNode: null,
+    visibleChoices: [],
+    fragments: [],
+    newFragmentIds: [],
+    ...overrides,
+  } as unknown as PlaythroughState;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  clearCsrfCookieName();
+  useAppStore.setState({ backendStatus: 'idle', backendMessage: null });
+  setState();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('game UI', () => {
+  it('shows the login form and submits credentials', async () => {
+    render(<App />);
+
+    fireEvent.change(screen.getByRole('textbox', { name: '用户名' }), {
+      target: { value: 'demo_player' },
+    });
+    fireEvent.change(screen.getByLabelText('密码'), {
+      target: { value: 'secret' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '登录' }));
+
+    expect(actions.login).toHaveBeenCalledWith('demo_player', 'secret');
+    expect(await screen.findByText('当前模式：大厅')).toBeTruthy();
+  });
+
+  it('shows lobby actions for an authenticated player', () => {
+    setState({ session, mode: 'lobby' });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: '开始新游戏' }));
+    fireEvent.click(screen.getByRole('button', { name: '继续游戏' }));
+    fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+
+    expect(actions.startNew).toHaveBeenCalledTimes(1);
+    expect(actions.refreshCurrent).toHaveBeenCalledTimes(1);
+    expect(actions.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows roaming location and trigger actions', () => {
+    setState({
+      session,
+      mode: 'roaming',
+      playthrough: playthrough(),
+    });
+    render(<App />);
+
+    expect(screen.getByText(/图书馆 · loc_library/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '进入地点' }));
+    fireEvent.click(screen.getByRole('button', { name: '查看公告栏' }));
+
+    expect(actions.enterLocation).toHaveBeenCalledWith('loc_library');
+    expect(actions.interactTrigger).toHaveBeenCalledWith('zone_library_notice');
+  });
+
+  it('shows dialogue choices and submits the selected option', () => {
+    setState({
+      session,
+      mode: 'dialogue',
+      playthrough: playthrough({
+        currentNodeId: 'node_library_01',
+        visibleNode: {
+          id: 'node_library_01',
+          nodeType: 'story',
+          endingType: null,
+          speaker: '旁白',
+          text: '公告栏上贴着褪色的海报。',
+        },
+        visibleChoices: [
+          { id: 'choice_library_01_take', text: '取下纸条', sortOrder: 0 },
+        ],
+      }),
+    });
+    render(<App />);
+
+    expect(screen.getByText('公告栏上贴着褪色的海报。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '取下纸条' }));
+
+    expect(actions.submitChoice).toHaveBeenCalledWith(
+      'node_library_01',
+      'choice_library_01_take',
+    );
+  });
+
+  it('disables choices while a choice request is pending', () => {
+    setState({
+      session,
+      mode: 'dialogue',
+      playthrough: playthrough({
+        currentNodeId: 'node_library_01',
+        visibleNode: {
+          id: 'node_library_01',
+          nodeType: 'story',
+          endingType: null,
+          speaker: null,
+          text: '公告栏',
+        },
+        visibleChoices: [
+          { id: 'choice_library_01_take', text: '取下纸条', sortOrder: 0 },
+        ],
+      }),
+      pendingChoice: {
+        playthroughId: '1',
+        nodeId: 'node_library_01',
+        choiceId: 'choice_library_01_take',
+        expectedVersion: 2,
+        idempotencyKey: 'key-1',
+      },
+    });
+    render(<App />);
+
+    expect(screen.getByRole('button', { name: '取下纸条' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+  });
+
+  it('shows the ending and lobby/new-game actions', () => {
+    setState({
+      session,
+      mode: 'ending',
+      playthrough: playthrough({
+        status: 'ended',
+        endingNodeId: 'ending_library_true',
+        endingType: 'true',
+        visibleNode: {
+          id: 'ending_library_true',
+          nodeType: 'ending',
+          endingType: 'true',
+          speaker: null,
+          text: '你推开了图书馆深处的门。',
+        },
+      }),
+    });
+    render(<App />);
+
+    expect(screen.getByText('你推开了图书馆深处的门。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '返回大厅' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始新游戏' }));
+
+    expect(actions.returnToLobby).toHaveBeenCalledTimes(1);
+    expect(actions.startNew).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the error banner with a pending-choice retry button', () => {
+    setState({
+      session,
+      mode: 'dialogue',
+      error: { code: 'NETWORK_ERROR', message: '网络失败', requestId: null, status: 0 },
+      pendingChoice: {
+        playthroughId: '1',
+        nodeId: 'node_library_01',
+        choiceId: 'choice_library_01_take',
+        expectedVersion: 2,
+        idempotencyKey: 'key-1',
+      },
+    });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: '重试上次选项' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+
+    expect(actions.retryPendingChoice).toHaveBeenCalledTimes(1);
+    expect(actions.clearError).toHaveBeenCalledTimes(1);
+  });
+
+  it('aborts bootstrap on unmount and does not leak csrf state under StrictMode', () => {
+    const view = render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+
+    expect(actions.bootstrap).toHaveBeenCalled();
+    const firstSignal = actions.bootstrap.mock.calls[0]?.[0] as AbortSignal;
+    expect(firstSignal).toBeInstanceOf(AbortSignal);
+    expect(getCsrfCookieName()).toBeNull();
+    expect(fakeState.error).toBeNull();
+
+    view.unmount();
+    expect(firstSignal.aborted).toBe(true);
+  });
+});

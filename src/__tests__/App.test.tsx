@@ -100,7 +100,7 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(await screen.findByText('会话恢复失败：UNAUTHENTICATED: 未登录')).toBeTruthy();
+    expect(await screen.findByText('UNAUTHENTICATED: 未登录')).toBeTruthy();
   });
 
   it('shows backend health result after clicking the check button', async () => {

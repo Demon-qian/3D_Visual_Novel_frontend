@@ -29,6 +29,30 @@ function requestInitOf(fetchMock: ReturnType<typeof vi.fn>, index = 0): RequestI
   return (call?.[1] ?? {});
 }
 
+const validPlaythroughState = {
+  playthroughId: '1',
+  status: 'active',
+  version: 1,
+  location: { id: 'loc_library', name: '图书馆', description: null },
+  layout: {
+    id: 'layout_library_v1',
+    locationId: 'loc_library',
+    layoutVersion: 1,
+    schemaVersion: 1,
+    compatibleFromVersion: 1,
+    spawn: { x: 0, y: 0, z: 0, yaw: 0 },
+    geometry: { buildings: [], colliders: [] },
+    triggerZones: [],
+  },
+  currentNodeId: null,
+  endingNodeId: null,
+  endingType: null,
+  visibleNode: null,
+  visibleChoices: [],
+  fragments: [],
+  newFragmentIds: [],
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
   clearCsrfCookieName();
@@ -129,13 +153,14 @@ describe('playthrough API wrappers', () => {
   });
 
   it('creates, enters, triggers and submits with the expected payloads', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ version: 1 }));
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(validPlaythroughState));
     vi.stubGlobal('fetch', fetchMock);
 
     await createPlaythrough();
-    await enterLocation({ locationId: 'loc_library', expectedVersion: 1 });
-    await interactTrigger('zone_library_notice', { expectedVersion: 2 });
+    await enterLocation({ playthroughId: '1', locationId: 'loc_library', expectedVersion: 1 });
+    await interactTrigger('zone_library_notice', { playthroughId: '1', expectedVersion: 2 });
     await submitChoice({
+      playthroughId: '1',
       nodeId: 'node_library_01',
       choiceId: 'choice_library_01_take',
       expectedVersion: 3,
@@ -160,11 +185,18 @@ describe('playthrough API wrappers', () => {
     );
     expect(requestInitOf(fetchMock, 0).body).toBeUndefined();
     expect(requestInitOf(fetchMock, 1).body).toBe(
-      JSON.stringify({ locationId: 'loc_library', expectedVersion: 1 }),
+      JSON.stringify({
+        playthroughId: '1',
+        locationId: 'loc_library',
+        expectedVersion: 1,
+      }),
     );
-    expect(requestInitOf(fetchMock, 2).body).toBe(JSON.stringify({ expectedVersion: 2 }));
+    expect(requestInitOf(fetchMock, 2).body).toBe(
+      JSON.stringify({ playthroughId: '1', expectedVersion: 2 }),
+    );
     expect(requestInitOf(fetchMock, 3).body).toBe(
       JSON.stringify({
+        playthroughId: '1',
         nodeId: 'node_library_01',
         choiceId: 'choice_library_01_take',
         expectedVersion: 3,
@@ -225,5 +257,44 @@ describe('bootstrapSession', () => {
       '/api/playthroughs/current',
       expect.anything(),
     );
+  });
+});
+
+describe('runtime response guards', () => {
+  it('rejects an invalid session response with INVALID_RESPONSE', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ authenticated: true, user: null }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchSession()).rejects.toMatchObject({
+      status: 500,
+      code: 'INVALID_RESPONSE',
+      message: '服务端响应结构不合法',
+    });
+  });
+
+  it('rejects an invalid current playthrough response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ hasActivePlaythrough: 'yes', playthrough: null }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchCurrentPlaythrough()).rejects.toMatchObject({
+      status: 500,
+      code: 'INVALID_RESPONSE',
+    });
+  });
+
+  it('rejects an invalid playthrough state from a write endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ playthroughId: '1', status: 'active' }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(createPlaythrough()).rejects.toMatchObject({
+      status: 500,
+      code: 'INVALID_RESPONSE',
+    });
   });
 });

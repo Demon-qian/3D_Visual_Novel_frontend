@@ -14,6 +14,7 @@ export interface GameError {
 }
 
 export interface PendingChoice {
+  playthroughId: string;
   nodeId: string;
   choiceId: string;
   expectedVersion: number;

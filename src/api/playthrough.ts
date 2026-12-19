@@ -1,5 +1,6 @@
 import type { components } from './schema';
 import { request } from './client';
+import { isCurrentPlaythroughResponse, isPlaythroughState } from './guards';
 
 export type PlaythroughState = components['schemas']['PlaythroughStateDto'];
 export type CurrentPlaythroughResponse =
@@ -14,6 +15,7 @@ export function fetchCurrentPlaythrough(
   return request<CurrentPlaythroughResponse>('/playthroughs/current', {
     method: 'GET',
     signal,
+    guard: isCurrentPlaythroughResponse,
   });
 }
 
@@ -23,6 +25,7 @@ export function createPlaythrough(
   return request<PlaythroughState>('/playthroughs/new', {
     method: 'POST',
     signal,
+    guard: isPlaythroughState,
   });
 }
 
@@ -34,6 +37,7 @@ export function enterLocation(
     method: 'POST',
     body,
     signal,
+    guard: isPlaythroughState,
   });
 }
 
@@ -48,6 +52,7 @@ export function interactTrigger(
       method: 'POST',
       body,
       signal,
+      guard: isPlaythroughState,
     },
   );
 }
@@ -60,5 +65,6 @@ export function submitChoice(
     method: 'POST',
     body,
     signal,
+    guard: isPlaythroughState,
   });
 }

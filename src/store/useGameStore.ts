@@ -1,9 +1,6 @@
 import { create } from 'zustand';
 import { ApiError } from '../api/client';
-import {
-  login as loginApi,
-  logout as logoutApi,
-} from '../api/auth';
+import { login as loginApi, logout as logoutApi } from '../api/auth';
 import {
   createPlaythrough,
   enterLocation as enterLocationApi,
@@ -22,7 +19,7 @@ import {
 } from './game-machine';
 
 export interface GameStore extends GameState {
-  bootstrap: () => Promise<void>;
+  bootstrap: (signal?: AbortSignal) => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshCurrent: () => Promise<void>;
@@ -31,6 +28,7 @@ export interface GameStore extends GameState {
   interactTrigger: (triggerId: string) => Promise<void>;
   submitChoice: (nodeId: string, choiceId: string) => Promise<void>;
   retryPendingChoice: () => Promise<void>;
+  returnToLobby: () => void;
   dismissCompletedNotice: () => void;
   clearError: () => void;
   reset: () => void;
@@ -121,31 +119,33 @@ export const useGameStore = create<GameStore>((set, get) => {
     }
   };
 
-  let bootstrapInFlight: Promise<void> | null = null;
+  let bootstrapSequence = 0;
 
   return {
     ...initialGameState,
 
-    bootstrap: async (): Promise<void> => {
-      if (bootstrapInFlight) {
-        return bootstrapInFlight;
-      }
-      bootstrapInFlight = (async () => {
-        dispatch({ type: 'LOADING', loading: true });
-        try {
-          const result = await bootstrapSession();
-          dispatch({
-            type: 'SESSION_LOADED',
-            session: result.session,
-            currentPlaythrough: result.currentPlaythrough,
-          });
-        } catch (error) {
-          fail(error);
-        } finally {
-          bootstrapInFlight = null;
+    bootstrap: async (signal): Promise<void> => {
+      const sequence = ++bootstrapSequence;
+      dispatch({ type: 'LOADING', loading: true });
+      try {
+        const result = await bootstrapSession(signal);
+        if (sequence !== bootstrapSequence) {
+          return;
         }
-      })();
-      return bootstrapInFlight;
+        dispatch({
+          type: 'SESSION_LOADED',
+          session: result.session,
+          currentPlaythrough: result.currentPlaythrough,
+        });
+      } catch (error) {
+        if (signal?.aborted || sequence !== bootstrapSequence) {
+          if (sequence === bootstrapSequence) {
+            dispatch({ type: 'LOADING', loading: false });
+          }
+          return;
+        }
+        fail(error);
+      }
     },
 
     login: async (username, password): Promise<void> => {
@@ -207,6 +207,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       dispatch({ type: 'LOADING', loading: true });
       try {
         const next = await enterLocationApi({
+          playthroughId: playthrough.playthroughId,
           locationId,
           expectedVersion: playthrough.version,
         });
@@ -229,6 +230,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       dispatch({ type: 'LOADING', loading: true });
       try {
         const next = await interactTriggerApi(triggerId, {
+          playthroughId: playthrough.playthroughId,
           expectedVersion: playthrough.version,
         });
         dispatch({ type: 'SNAPSHOT_LOADED', playthrough: next });
@@ -249,9 +251,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
       const existing = get().pendingChoice;
       const pendingChoice: PendingChoice =
-        existing && existing.nodeId === nodeId && existing.choiceId === choiceId
+        existing &&
+        existing.playthroughId === playthrough.playthroughId &&
+        existing.nodeId === nodeId &&
+        existing.choiceId === choiceId
           ? existing
           : {
+              playthroughId: playthrough.playthroughId,
               nodeId,
               choiceId,
               expectedVersion: playthrough.version,
@@ -268,6 +274,19 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
       dispatch({ type: 'CHOICE_PENDING', pendingChoice });
       await executeChoice(pendingChoice);
+    },
+
+    returnToLobby: (): void => {
+      const session = get().session;
+      if (session) {
+        dispatch({
+          type: 'SESSION_LOADED',
+          session,
+          currentPlaythrough: null,
+        });
+      } else {
+        dispatch({ type: 'SESSION_CLEARED' });
+      }
     },
 
     dismissCompletedNotice: (): void => {
