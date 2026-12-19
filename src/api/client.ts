@@ -1,6 +1,7 @@
 import type { components } from './schema';
 
 export type HealthResponse = components['schemas']['HealthResponseDto'];
+export type ErrorResponse = components['schemas']['ErrorResponseDto'];
 
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL;
 export const API_BASE_URL =
@@ -9,22 +10,156 @@ export const API_BASE_URL =
     : '/api'
   ).replace(/\/+$/, '');
 
+export const API_EVENTS = {
+  unauthorized: 'api:unauthorized',
+  conflict: 'api:conflict',
+} as const;
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+
+export interface ApiErrorPayload {
+  code?: string;
+  message?: string;
+  requestId?: string;
+}
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly requestId: string | null;
+  readonly status: number;
+
+  constructor(status: number, payload: ApiErrorPayload = {}) {
+    super(payload.message ?? `请求失败: HTTP ${status}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = payload.code ?? (status === 0 ? 'NETWORK_ERROR' : `HTTP_${status}`);
+    this.requestId = payload.requestId ?? null;
+  }
+}
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  headers?: Record<string, string>;
+  body?: unknown;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
 export function buildApiUrl(path: string, baseUrl: string = API_BASE_URL): string {
   const normalizedBase = baseUrl.replace(/\/+$/, '');
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return `${normalizedBase}${normalizedPath}`;
 }
 
-export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  const response = await fetch(buildApiUrl('/health'), {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    signal,
-  });
+function buildHeaders(body: unknown, headers?: Record<string, string>): Record<string, string> {
+  const result: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) {
+    result['Content-Type'] = 'application/json';
+  }
+  if (headers) {
+    Object.assign(result, headers);
+  }
+  return result;
+}
 
-  if (!response.ok) {
-    throw new Error(`健康检查失败: HTTP ${response.status}`);
+function parseErrorPayload(data: unknown): ApiErrorPayload {
+  if (typeof data !== 'object' || data === null) {
+    return {};
+  }
+  const record = data as Record<string, unknown>;
+  return {
+    ...(typeof record.code === 'string' ? { code: record.code } : {}),
+    ...(typeof record.message === 'string' ? { message: record.message } : {}),
+    ...(typeof record.requestId === 'string' ? { requestId: record.requestId } : {}),
+  };
+}
+
+function emitApiEvent(name: string, error: ApiError): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent(name, {
+        detail: { status: error.status, code: error.code, requestId: error.requestId },
+      }),
+    );
+  }
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', headers, body, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+  const controller = new AbortController();
+  let timedOut = false;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const abortFromCaller = (): void => {
+    controller.abort(signal?.reason);
+  };
+
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort(signal.reason);
+    } else {
+      signal.addEventListener('abort', abortFromCaller, { once: true });
+    }
+  }
+  if (timeoutMs > 0) {
+    timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
   }
 
-  return (await response.json()) as HealthResponse;
+  try {
+    const response = await fetch(buildApiUrl(path), {
+      method,
+      headers: buildHeaders(body, headers),
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    let data: unknown = null;
+    if (response.status !== 204) {
+      try {
+        data = (await response.json()) as unknown;
+      } catch {
+        data = null;
+      }
+    }
+
+    if (!response.ok) {
+      const error = new ApiError(response.status, parseErrorPayload(data));
+      if (response.status === 401) {
+        emitApiEvent(API_EVENTS.unauthorized, error);
+      }
+      if (response.status === 409) {
+        emitApiEvent(API_EVENTS.conflict, error);
+      }
+      throw error;
+    }
+
+    return data as T;
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    if (timedOut) {
+      throw new ApiError(0, { code: 'REQUEST_TIMEOUT', message: '请求超时，请稍后重试' });
+    }
+    if (signal?.aborted) {
+      throw new ApiError(0, { code: 'REQUEST_ABORTED', message: '请求已取消' });
+    }
+    throw new ApiError(0, {
+      code: 'NETWORK_ERROR',
+      message: error instanceof Error ? error.message : '网络请求失败',
+    });
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+    if (signal) {
+      signal.removeEventListener('abort', abortFromCaller);
+    }
+  }
+}
+
+export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
+  return request<HealthResponse>('/health', { method: 'GET', signal, timeoutMs: 5_000 });
 }
