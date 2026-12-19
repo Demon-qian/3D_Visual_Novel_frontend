@@ -1,6 +1,6 @@
 # 3D 视觉小说 · Frontend
 
-前端技术栈：Vite 8 + Three.js + React 19 + Tailwind CSS 4 + Zustand；当前仅完成工程底座与最小基础页面。
+前端技术栈：Vite 8 + Three.js + React 19 + Tailwind CSS 4 + Zustand；当前仅完成工程底座与最小基础页面，API 客户端已支持 Cookie 会话与 CSRF 请求头。下一阶段“前端最小大厅 + 对话状态机”实施计划见 `plans/阶段一-工程底座与契约基线.md`。
 
 ## 环境要求
 
