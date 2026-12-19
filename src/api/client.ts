@@ -15,7 +15,21 @@ export const API_EVENTS = {
   conflict: 'api:conflict',
 } as const;
 
-export const CSRF_COOKIE_NAME = 'vn_csrf';
+const configuredCsrfCookieName = import.meta.env.VITE_CSRF_COOKIE_NAME;
+const CSRF_COOKIE_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+function resolveCsrfCookieName(value: string | undefined): string {
+  const normalized = typeof value === 'string' ? value.trim() : '';
+  if (normalized === '') {
+    return 'vn_csrf';
+  }
+  if (!CSRF_COOKIE_NAME_PATTERN.test(normalized)) {
+    throw new Error('VITE_CSRF_COOKIE_NAME 只能包含字母、数字、下划线和连字符');
+  }
+  return normalized;
+}
+
+export const CSRF_COOKIE_NAME = resolveCsrfCookieName(configuredCsrfCookieName);
 export const CSRF_HEADER_NAME = 'X-CSRF-Token';
 
 const READ_ONLY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
