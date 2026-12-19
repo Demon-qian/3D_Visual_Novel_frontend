@@ -15,6 +15,36 @@ export const API_EVENTS = {
   conflict: 'api:conflict',
 } as const;
 
+export const CSRF_COOKIE_NAME = 'vn_csrf';
+export const CSRF_HEADER_NAME = 'X-CSRF-Token';
+
+const READ_ONLY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function isWriteMethod(method: string): boolean {
+  return !READ_ONLY_METHODS.has(method.toUpperCase());
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined' || typeof document.cookie !== 'string') {
+    return null;
+  }
+  for (const part of document.cookie.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator <= 0) {
+      continue;
+    }
+    if (part.slice(0, separator).trim() === name) {
+      const rawValue = part.slice(separator + 1).trim();
+      try {
+        return decodeURIComponent(rawValue);
+      } catch {
+        return rawValue;
+      }
+    }
+  }
+  return null;
+}
+
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export interface ApiErrorPayload {
@@ -108,11 +138,22 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   try {
+    const requestHeaders = buildHeaders(body, headers);
+    const hasCsrfHeader = Object.keys(requestHeaders).some(
+      (header) => header.toLowerCase() === CSRF_HEADER_NAME.toLowerCase(),
+    );
+    if (isWriteMethod(method) && !hasCsrfHeader) {
+      const csrfToken = readCookie(CSRF_COOKIE_NAME);
+      if (csrfToken) {
+        requestHeaders[CSRF_HEADER_NAME] = csrfToken;
+      }
+    }
     const response = await fetch(buildApiUrl(path), {
       method,
-      headers: buildHeaders(body, headers),
+      headers: requestHeaders,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
+      credentials: 'include',
     });
 
     let data: unknown = null;

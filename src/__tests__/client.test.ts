@@ -9,6 +9,7 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  document.cookie = 'vn_csrf=; Max-Age=0; path=/';
 });
 
 describe('buildApiUrl', () => {
@@ -40,6 +41,21 @@ describe('fetchHealth', () => {
       '/api/health',
       expect.objectContaining({ method: 'GET' }),
     );
+  });
+
+  it('sends credentials include for cookie-based sessions', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ status: 'ok', service: '3d-visual-novel-backend' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchHealth();
+
+    const callArgs = fetchMock.mock.calls[0] as unknown[];
+    const requestInit = callArgs[1] as { credentials?: string } | undefined;
+    expect(requestInit?.credentials).toBe('include');
   });
 
   it('throws a readable error when the backend responds with an error status', async () => {
@@ -93,6 +109,29 @@ describe('request', () => {
     expect(requestInit?.body).toBe(
       JSON.stringify({ choiceId: 'choice-1', expectedVersion: 2, idempotencyKey: 'key-1' }),
     );
+  });
+
+  it('adds X-CSRF-Token from the vn_csrf cookie on write requests but not GET requests', async () => {
+    document.cookie = 'vn_csrf=csrf-token-1; path=/';
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ ok: true }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await request('/playthroughs/new', { method: 'POST', body: {} });
+    const postArgs = fetchMock.mock.calls[0] as unknown[];
+    const postInit = postArgs[1] as
+      | { headers?: Record<string, string>; credentials?: string }
+      | undefined;
+    expect(postInit?.headers?.['X-CSRF-Token']).toBe('csrf-token-1');
+    expect(postInit?.credentials).toBe('include');
+
+    await request('/health');
+    const getArgs = fetchMock.mock.calls[1] as unknown[];
+    const getInit = getArgs[1] as { headers?: Record<string, string> } | undefined;
+    expect(getInit?.headers?.['X-CSRF-Token']).toBeUndefined();
   });
 
   it('dispatches the conflict event on 409', async () => {
