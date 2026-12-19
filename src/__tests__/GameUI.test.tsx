@@ -107,12 +107,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   clearCsrfCookieName();
   controllerInstances.length = 0;
+  // 漫游面板会请求地点列表；这里保持离线，静默失败即可
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
   useAppStore.setState({ backendStatus: 'idle', backendMessage: null });
   setState();
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe('game UI', () => {

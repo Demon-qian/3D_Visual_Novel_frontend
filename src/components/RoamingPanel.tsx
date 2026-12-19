@@ -7,6 +7,7 @@ import {
 } from '../three/layout';
 import { RoamingController, type RendererFactory } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
+import { fetchLocations, type LocationSummary } from '../api/locations';
 
 export interface RoamingPanelProps {
   /** 仅测试注入使用；默认创建 WebGLRenderer。 */
@@ -131,6 +132,21 @@ export function RoamingPanel({ createRenderer }: RoamingPanelProps) {
   const interactTrigger = useGameStore((state) => state.interactTrigger);
   const returnToLobby = useGameStore((state) => state.returnToLobby);
   const busy = loading || pendingChoice !== null;
+  const [locations, setLocations] = useState<LocationSummary[] | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchLocations(controller.signal)
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setLocations(list);
+        }
+      })
+      .catch(() => {
+        // 地点列表加载失败只隐藏切换入口，不阻塞漫游
+      });
+    return () => controller.abort();
+  }, []);
 
   if (!playthrough) {
     return null;
@@ -184,6 +200,26 @@ export function RoamingPanel({ createRenderer }: RoamingPanelProps) {
           返回大厅
         </button>
       </div>
+      {locations && locations.some((loc) => loc.id !== playthrough.location.id) ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400">前往：</span>
+          {locations
+            .filter((loc) => loc.id !== playthrough.location.id)
+            .map((loc) => (
+              <button
+                key={loc.id}
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  void enterLocation(loc.id);
+                }}
+                className="rounded bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-100 disabled:opacity-60"
+              >
+                {loc.name}
+              </button>
+            ))}
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -9,6 +9,7 @@ import {
   submitChoice,
 } from '../api/playthrough';
 import { bootstrapSession } from '../api/session-bootstrap';
+import { fetchLocations } from '../api/locations';
 
 interface MockResponse {
   ok: boolean;
@@ -281,6 +282,28 @@ describe('runtime response guards', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(fetchCurrentPlaythrough()).rejects.toMatchObject({
+      status: 500,
+      code: 'INVALID_RESPONSE',
+    });
+  });
+
+  it('fetches the location list', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse([{ id: 'loc_library', name: '图书馆', description: null }]),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchLocations()).resolves.toEqual([
+      { id: 'loc_library', name: '图书馆', description: null },
+    ]);
+    expect(fetchMock).toHaveBeenCalledWith('/api/locations', expect.anything());
+  });
+
+  it('rejects an invalid location list', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse([{ id: 1 }]));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchLocations()).rejects.toMatchObject({
       status: 500,
       code: 'INVALID_RESPONSE',
     });

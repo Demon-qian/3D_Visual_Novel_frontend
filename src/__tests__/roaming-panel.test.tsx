@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { RoamingPanel } from '../components/RoamingPanel';
 import type { PlaythroughState } from '../api/playthrough';
 import type { RendererLike } from '../three/roaming-controller';
@@ -58,6 +58,11 @@ function createFakeRenderer(): FakeRenderer {
   };
 }
 
+beforeEach(() => {
+  // 地点列表默认离线失败（只隐藏切换入口），需要时在用例内覆盖 fetch
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+});
+
 afterEach(() => {
   cleanup();
   useGameStore.getState().reset();
@@ -95,6 +100,31 @@ describe('RoamingPanel lifecycle', () => {
     expect(renderers[1]?.forceContextLoss).toHaveBeenCalledTimes(1);
     expect(renderers[1]?.dispose).toHaveBeenCalledTimes(1);
     expect(stage.querySelectorAll('canvas')).toHaveLength(0);
+  });
+
+  it('lists other locations and switches with enterLocation', async () => {
+    const enterLocation = vi.fn().mockResolvedValue(undefined);
+    useGameStore.setState({ enterLocation });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve([
+          { id: 'loc_library', name: '图书馆', description: null },
+          { id: 'loc_old_building', name: '旧教学楼', description: null },
+        ]),
+      }),
+    );
+    setRoamingState();
+
+    render(<RoamingPanel />);
+
+    const switchButton = await screen.findByRole('button', { name: '旧教学楼' });
+    expect(screen.queryByRole('button', { name: '图书馆' })).toBeNull();
+    fireEvent.click(switchButton);
+
+    expect(enterLocation).toHaveBeenCalledWith('loc_old_building');
   });
 
   it('shows a readable error when the renderer cannot be created', async () => {
