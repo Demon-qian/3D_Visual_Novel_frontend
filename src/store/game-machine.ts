@@ -24,6 +24,8 @@ export interface PendingChoice {
 
 export type VisibleNode = NonNullable<PlaythroughState['visibleNode']>;
 
+export type ProgressStatus = 'idle' | 'loading' | 'ready' | 'error';
+
 export interface GameState {
   mode: GameMode;
   session: SessionResponse | null;
@@ -33,6 +35,8 @@ export interface GameState {
   error: GameError | null;
   loading: boolean;
   progress: PlaythroughProgress | null;
+  progressStatus: ProgressStatus;
+  progressError: GameError | null;
 }
 
 export type GameEvent =
@@ -48,7 +52,9 @@ export type GameEvent =
   | { type: 'ERROR'; error: GameError | null }
   | { type: 'CHOICE_PENDING'; pendingChoice: PendingChoice }
   | { type: 'CHOICE_CLEARED' }
+  | { type: 'PROGRESS_LOADING' }
   | { type: 'PROGRESS_LOADED'; progress: PlaythroughProgress }
+  | { type: 'PROGRESS_FAILED'; error: GameError }
   | { type: 'NOTICE_DISMISSED' };
 
 export const initialGameState: GameState = {
@@ -60,6 +66,8 @@ export const initialGameState: GameState = {
   error: null,
   loading: false,
   progress: null,
+  progressStatus: 'idle',
+  progressError: null,
 };
 
 export function completedNoticeOf(
@@ -144,8 +152,22 @@ export function reduceGameState(state: GameState, event: GameEvent): GameState {
       };
     case 'CHOICE_CLEARED':
       return { ...state, pendingChoice: null, loading: false };
+    case 'PROGRESS_LOADING':
+      return { ...state, progressStatus: 'loading', progressError: null };
     case 'PROGRESS_LOADED':
-      return { ...state, progress: event.progress };
+      return {
+        ...state,
+        progress: event.progress,
+        progressStatus: 'ready',
+        progressError: null,
+      };
+    case 'PROGRESS_FAILED':
+      // 图鉴失败只记录在图鉴状态中，不覆盖主流程 error（例如对话/漫游请求错误）
+      return {
+        ...state,
+        progressStatus: 'error',
+        progressError: event.error,
+      };
     case 'NOTICE_DISMISSED':
       return {
         ...state,

@@ -190,11 +190,19 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!get().session?.authenticated) {
         return;
       }
+      dispatch({ type: 'PROGRESS_LOADING' });
       try {
         const progress = await fetchProgress();
         dispatch({ type: 'PROGRESS_LOADED', progress });
-      } catch {
-        // 图鉴属于增强展示：失败不覆盖主错误状态，保留现有进度
+      } catch (error) {
+        const gameError = toGameError(error);
+        if (gameError.status === 401) {
+          // 会话失效交给统一流程处理，图鉴不再保留旧数据
+          dispatch({ type: 'SESSION_CLEARED' });
+          return;
+        }
+        // 图鉴失败只进入 progressStatus/progressError，不覆盖主流程 error
+        dispatch({ type: 'PROGRESS_FAILED', error: gameError });
       }
     },
 

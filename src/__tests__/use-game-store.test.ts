@@ -26,7 +26,7 @@ vi.mock('../api/playthrough', () => ({
 }));
 
 import { login as loginApi, logout as logoutApi } from '../api/auth';
-import { fetchProgress } from '../api/progress';
+import { fetchProgress, type PlaythroughProgress } from '../api/progress';
 import { bootstrapSession } from '../api/session-bootstrap';
 import {
   createPlaythrough,
@@ -104,7 +104,7 @@ describe('useGameStore', () => {
     expect(useGameStore.getState().session?.authenticated).toBe(false);
   });
 
-  it('loads the progress gallery when authenticated and ignores failures', async () => {
+  it('loads the progress gallery and records failures without clobbering the main error', async () => {
     useGameStore.setState({ session });
     vi.mocked(fetchProgress).mockResolvedValue({
       hasActivePlaythrough: false,
@@ -118,15 +118,77 @@ describe('useGameStore', () => {
     });
 
     await useGameStore.getState().loadProgress();
-    expect(useGameStore.getState().progress).toMatchObject({
-      hasActivePlaythrough: false,
+    expect(useGameStore.getState()).toMatchObject({
+      progress: { hasActivePlaythrough: false },
+      progressStatus: 'ready',
+      progressError: null,
     });
 
-    vi.mocked(fetchProgress).mockRejectedValue(new Error('offline'));
+    const mainError = {
+      code: 'INVALID_STATE',
+      message: '主流程错误',
+      requestId: 'req-1',
+      status: 422,
+    };
+    useGameStore.setState({ error: mainError });
+    vi.mocked(fetchProgress).mockRejectedValue(
+      new ApiError(409, {
+        code: 'LAYOUT_INCOMPATIBLE',
+        message: '存档布局版本不在当前兼容范围内',
+        requestId: 'req-progress',
+      }),
+    );
     await useGameStore.getState().loadProgress();
-    expect(useGameStore.getState().progress).toMatchObject({
-      hasActivePlaythrough: false,
+
+    expect(useGameStore.getState().progressStatus).toBe('error');
+    expect(useGameStore.getState().progressError).toMatchObject({
+      code: 'LAYOUT_INCOMPATIBLE',
+      message: '存档布局版本不在当前兼容范围内',
+      requestId: 'req-progress',
     });
+    // 主流程错误保持不变
+    expect(useGameStore.getState().error).toEqual(mainError);
+  });
+
+  it('tracks loading status while the progress request is in flight', async () => {
+    useGameStore.setState({ session });
+    const deferred: { resolve: (value: PlaythroughProgress) => void } = {
+      resolve: () => undefined,
+    };
+    vi.mocked(fetchProgress).mockReturnValue(
+      new Promise<PlaythroughProgress>((resolve) => {
+        deferred.resolve = resolve;
+      }),
+    );
+
+    const pending = useGameStore.getState().loadProgress();
+    expect(useGameStore.getState().progressStatus).toBe('loading');
+    expect(useGameStore.getState().progressError).toBeNull();
+
+    deferred.resolve({
+      hasActivePlaythrough: false,
+      playthroughId: null,
+      status: null,
+      currentLocationId: null,
+      collectedFragmentCount: 0,
+      totalFragmentCount: 0,
+      fragments: [],
+      locations: [],
+    });
+    await pending;
+    expect(useGameStore.getState().progressStatus).toBe('ready');
+  });
+
+  it('clears the session when the progress endpoint returns 401', async () => {
+    useGameStore.setState({ session });
+    vi.mocked(fetchProgress).mockRejectedValue(
+      new ApiError(401, { code: 'UNAUTHENTICATED', message: '未登录' }),
+    );
+
+    await useGameStore.getState().loadProgress();
+
+    expect(useGameStore.getState().session).toBeNull();
+    expect(useGameStore.getState().progressStatus).toBe('idle');
   });
 
   it('skips loading progress before login', async () => {
@@ -134,6 +196,7 @@ describe('useGameStore', () => {
 
     expect(fetchProgress).not.toHaveBeenCalled();
     expect(useGameStore.getState().progress).toBeNull();
+    expect(useGameStore.getState().progressStatus).toBe('idle');
   });
 
   it('logs in and derives dialogue mode from the current snapshot', async () => {

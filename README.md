@@ -1,6 +1,6 @@
 # 3D 视觉小说 · Frontend
 
-前端技术栈：Vite 8 + Three.js + React 19 + Tailwind CSS 4 + Zustand；当前已完成工程底座、typed API wrapper、启动时会话恢复、有限模式状态机/Zustand、最小业务 UI（登录、大厅、对话、结局、错误重试）、Three.js 漫游层（程序化场景、Pointer Lock 第一人称、包围盒碰撞、触发区判定）与跨地点切换（`GET /api/locations` + 漫游面板“前往其他地点”），三地点正式内容（v2.1.0）与程序化布局几何已落地并跑通双结局；大厅展示碎片图鉴（已收集/未收集）与各地点触发区探索进度。API 客户端支持 Cookie 会话、按后端响应动态读取 CSRF Cookie 名并发送 CSRF 请求头。实施记录见 `plans/阶段二-3D可漫游.md` 与 `plans/阶段三-剧情闭环.md`。
+前端技术栈：Vite 8 + Three.js + React 19 + Tailwind CSS 4 + Zustand；当前已完成工程底座、typed API wrapper、启动时会话恢复、有限模式状态机/Zustand、最小业务 UI（登录、大厅、对话、结局、错误重试）、Three.js 漫游层（程序化场景、Pointer Lock 第一人称、包围盒碰撞、触发区判定）与跨地点切换（`GET /api/locations` + 漫游面板“前往其他地点”），三地点正式内容（v2.2.0）与程序化布局几何已落地并跑通双结局；大厅展示碎片图鉴（已收集/未收集）与各地点触发区探索进度，图鉴失败时显示错误码与重试。API 客户端支持 Cookie 会话、按后端响应动态读取 CSRF Cookie 名并发送 CSRF 请求头。实施记录见 `plans/阶段二-3D可漫游.md` 与 `plans/阶段三-剧情闭环.md`。
 
 ## 环境要求
 

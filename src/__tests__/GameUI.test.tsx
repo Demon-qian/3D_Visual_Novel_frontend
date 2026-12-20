@@ -154,6 +154,7 @@ describe('game UI', () => {
     setState({
       session,
       mode: 'lobby',
+      progressStatus: 'ready',
       progress: {
         hasActivePlaythrough: true,
         playthroughId: '1',
@@ -225,6 +226,37 @@ describe('game UI', () => {
     expect(screen.getByText('未到访 · 触发区 0/1')).toBeTruthy();
     expect(screen.getByText('✓ 查看公告栏')).toBeTruthy();
     expect(screen.getByText('○ 走近黑板')).toBeTruthy();
+  });
+
+  it('shows a readable progress error with retry instead of staying on loading', () => {
+    setState({
+      session,
+      mode: 'lobby',
+      progressStatus: 'error',
+      progressError: {
+        code: 'LAYOUT_INCOMPATIBLE',
+        message: '存档布局版本不在当前兼容范围内',
+        requestId: 'req-42',
+        status: 409,
+      },
+    });
+    render(<App />);
+
+    expect(
+      screen.getByText('图鉴加载失败：存档布局版本不在当前兼容范围内'),
+    ).toBeTruthy();
+    expect(screen.getByText('错误码 LAYOUT_INCOMPATIBLE · 请求 req-42')).toBeTruthy();
+    expect(screen.queryByText('图鉴加载中…')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '重新加载图鉴' }));
+    expect(actions.loadProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the loading placeholder while idle', () => {
+    setState({ session, mode: 'lobby', progressStatus: 'idle' });
+    render(<App />);
+
+    expect(screen.getByText('图鉴加载中…')).toBeTruthy();
   });
 
   it('shows the roaming stage and lobby actions', async () => {
