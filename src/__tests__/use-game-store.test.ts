@@ -13,6 +13,10 @@ vi.mock('../api/session-bootstrap', () => ({
   bootstrapSession: vi.fn(),
 }));
 
+vi.mock('../api/progress', () => ({
+  fetchProgress: vi.fn(),
+}));
+
 vi.mock('../api/playthrough', () => ({
   createPlaythrough: vi.fn(),
   enterLocation: vi.fn(),
@@ -22,6 +26,7 @@ vi.mock('../api/playthrough', () => ({
 }));
 
 import { login as loginApi, logout as logoutApi } from '../api/auth';
+import { fetchProgress } from '../api/progress';
 import { bootstrapSession } from '../api/session-bootstrap';
 import {
   createPlaythrough,
@@ -97,6 +102,38 @@ describe('useGameStore', () => {
       error: null,
     });
     expect(useGameStore.getState().session?.authenticated).toBe(false);
+  });
+
+  it('loads the progress gallery when authenticated and ignores failures', async () => {
+    useGameStore.setState({ session });
+    vi.mocked(fetchProgress).mockResolvedValue({
+      hasActivePlaythrough: false,
+      playthroughId: null,
+      status: null,
+      currentLocationId: null,
+      collectedFragmentCount: 0,
+      totalFragmentCount: 0,
+      fragments: [],
+      locations: [],
+    });
+
+    await useGameStore.getState().loadProgress();
+    expect(useGameStore.getState().progress).toMatchObject({
+      hasActivePlaythrough: false,
+    });
+
+    vi.mocked(fetchProgress).mockRejectedValue(new Error('offline'));
+    await useGameStore.getState().loadProgress();
+    expect(useGameStore.getState().progress).toMatchObject({
+      hasActivePlaythrough: false,
+    });
+  });
+
+  it('skips loading progress before login', async () => {
+    await useGameStore.getState().loadProgress();
+
+    expect(fetchProgress).not.toHaveBeenCalled();
+    expect(useGameStore.getState().progress).toBeNull();
   });
 
   it('logs in and derives dialogue mode from the current snapshot', async () => {

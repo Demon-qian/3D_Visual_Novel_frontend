@@ -10,6 +10,7 @@ import {
 } from '../api/playthrough';
 import { bootstrapSession } from '../api/session-bootstrap';
 import { fetchLocations } from '../api/locations';
+import { fetchProgress, isPlaythroughProgress } from '../api/progress';
 
 interface MockResponse {
   ok: boolean;
@@ -297,6 +298,37 @@ describe('runtime response guards', () => {
       { id: 'loc_library', name: '图书馆', description: null },
     ]);
     expect(fetchMock).toHaveBeenCalledWith('/api/locations', expect.anything());
+  });
+
+  it('fetches the progress gallery and rejects malformed payloads', async () => {
+    const progress = {
+      hasActivePlaythrough: true,
+      playthroughId: '1',
+      status: 'active',
+      currentLocationId: 'loc_library',
+      collectedFragmentCount: 1,
+      totalFragmentCount: 1,
+      fragments: [
+        {
+          id: 'frag_library_notice',
+          name: '褪色社团海报',
+          description: null,
+          sortOrder: 1,
+          collected: true,
+        },
+      ],
+      locations: [],
+    };
+    expect(isPlaythroughProgress(progress)).toBe(true);
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(progress));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchProgress()).resolves.toEqual(progress);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/playthroughs/current/progress',
+      expect.anything(),
+    );
+    expect(isPlaythroughProgress({ ...progress, fragments: [{ id: 1 }] })).toBe(false);
   });
 
   it('rejects an invalid location list', async () => {

@@ -8,6 +8,7 @@ import {
   interactTrigger as interactTriggerApi,
   submitChoice as submitChoiceApi,
 } from '../api/playthrough';
+import { fetchProgress } from '../api/progress';
 import { bootstrapSession } from '../api/session-bootstrap';
 import {
   initialGameState,
@@ -23,6 +24,7 @@ export interface GameStore extends GameState {
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshCurrent: () => Promise<void>;
+  loadProgress: () => Promise<void>;
   startNew: () => Promise<void>;
   enterLocation: (locationId: string) => Promise<void>;
   interactTrigger: (triggerId: string) => Promise<void>;
@@ -184,6 +186,18 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     refreshCurrent,
 
+    loadProgress: async (): Promise<void> => {
+      if (!get().session?.authenticated) {
+        return;
+      }
+      try {
+        const progress = await fetchProgress();
+        dispatch({ type: 'PROGRESS_LOADED', progress });
+      } catch {
+        // 图鉴属于增强展示：失败不覆盖主错误状态，保留现有进度
+      }
+    },
+
     startNew: async (): Promise<void> => {
       dispatch({ type: 'LOADING', loading: true });
       try {
@@ -284,6 +298,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           session,
           currentPlaythrough: null,
         });
+        void get().loadProgress();
       } else {
         dispatch({ type: 'SESSION_CLEARED' });
       }

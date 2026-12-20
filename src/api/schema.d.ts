@@ -152,6 +152,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playthroughs/current/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 获取当前玩家的进度与碎片图鉴
+         * @description 基于当前存档（active 优先，否则最近 ended）的事实源返回全量碎片收集状态、各地点当前布局触发区完成状态与到访状态；无存档时返回未收集/未到访骨架。
+         */
+        get: operations["PlaythroughController_getProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playthroughs/enter-location": {
         parameters: {
             query?: never;
@@ -418,6 +438,88 @@ export interface components {
             hasActivePlaythrough: boolean;
             /** @description 当前进度（优先 active；无 active 时返回最近一次 ended 存档） */
             playthrough: components["schemas"]["PlaythroughStateDto"] | null;
+        };
+        ProgressFragmentDto: {
+            /** @example frag_library_notice */
+            id: string;
+            /** @example 褪色社团海报 */
+            name: string;
+            description: string | null;
+            /** @example 1 */
+            sortOrder: number;
+            /**
+             * @description 当前玩家是否已收集该碎片
+             * @example false
+             */
+            collected: boolean;
+        };
+        ProgressZoneDto: {
+            /** @example zone_library_notice */
+            id: string;
+            /** @example 查看公告栏 */
+            prompt: string;
+            /** @example node_library_01 */
+            entryNodeId: string;
+            /** @example node_library_done */
+            completedNodeId: string;
+            /**
+             * @description 当前玩家是否已完成该触发区（入口节点已被消耗）
+             * @example false
+             */
+            completed: boolean;
+        };
+        ProgressLocationDto: {
+            /** @example loc_library */
+            id: string;
+            /** @example 图书馆 */
+            name: string;
+            description: string | null;
+            /**
+             * @description 当前玩家是否到访过该地点（当前所在地点或历史 checkpoint 中出现过）
+             * @example true
+             */
+            visited: boolean;
+            /**
+             * @description 已完成的触发区数量
+             * @example 0
+             */
+            completedZones: number;
+            /**
+             * @description 当前布局的触发区总数
+             * @example 1
+             */
+            totalZones: number;
+            zones: components["schemas"]["ProgressZoneDto"][];
+        };
+        PlaythroughProgressDto: {
+            /**
+             * @description 是否存在 active 存档（ended 存档仍会返回其进度用于图鉴展示）
+             * @example true
+             */
+            hasActivePlaythrough: boolean;
+            /** @example 1 */
+            playthroughId: string | null;
+            /**
+             * @example active
+             * @enum {string|null}
+             */
+            status: "active" | "ended" | null;
+            /** @example loc_library */
+            currentLocationId: string | null;
+            /**
+             * @description 已收集碎片数量
+             * @example 0
+             */
+            collectedFragmentCount: number;
+            /**
+             * @description 内容包中的碎片总数
+             * @example 5
+             */
+            totalFragmentCount: number;
+            /** @description 全量碎片图鉴（含未收集项，便于前端展示） */
+            fragments: components["schemas"]["ProgressFragmentDto"][];
+            /** @description 全部地点及其当前布局触发区的完成状态 */
+            locations: components["schemas"]["ProgressLocationDto"][];
         };
         EnterLocationDto: {
             /**
@@ -760,6 +862,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentPlaythroughResponseDto"];
+                };
+            };
+            /** @description 未认证（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 存档归属不匹配（PLAYTHROUGH_FORBIDDEN） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 存档/布局兼容失败（SAVE_SCHEMA_UNSUPPORTED / SAVE_CONTENT_INCOMPATIBLE / LAYOUT_INCOMPATIBLE / LAYOUT_SCHEMA_UNSUPPORTED） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description checkpoint 与事实源不一致（DATA_INTEGRITY_ERROR） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PlaythroughController_getProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaythroughProgressDto"];
                 };
             };
             /** @description 未认证（UNAUTHENTICATED） */

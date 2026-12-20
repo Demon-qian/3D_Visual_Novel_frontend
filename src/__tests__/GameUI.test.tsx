@@ -13,6 +13,7 @@ const actions = {
   login: vi.fn().mockResolvedValue(undefined),
   logout: vi.fn().mockResolvedValue(undefined),
   refreshCurrent: vi.fn().mockResolvedValue(undefined),
+  loadProgress: vi.fn().mockResolvedValue(undefined),
   startNew: vi.fn().mockResolvedValue(undefined),
   enterLocation: vi.fn().mockResolvedValue(undefined),
   interactTrigger: vi.fn().mockResolvedValue(undefined),
@@ -140,11 +141,90 @@ describe('game UI', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '开始新游戏' }));
     fireEvent.click(screen.getByRole('button', { name: '继续游戏' }));
+    fireEvent.click(screen.getByRole('button', { name: '刷新图鉴' }));
     fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
 
     expect(actions.startNew).toHaveBeenCalledTimes(1);
     expect(actions.refreshCurrent).toHaveBeenCalledTimes(1);
+    expect(actions.loadProgress).toHaveBeenCalled();
     expect(actions.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the fragment gallery and location progress in the lobby', () => {
+    setState({
+      session,
+      mode: 'lobby',
+      progress: {
+        hasActivePlaythrough: true,
+        playthroughId: '1',
+        status: 'active',
+        currentLocationId: 'loc_library',
+        collectedFragmentCount: 1,
+        totalFragmentCount: 2,
+        fragments: [
+          {
+            id: 'frag_library_notice',
+            name: '褪色社团海报',
+            description: '边缘被胶带反复修补的招新海报。',
+            sortOrder: 1,
+            collected: true,
+          },
+          {
+            id: 'frag_chalk_note',
+            name: '半块粉笔与字条',
+            description: null,
+            sortOrder: 2,
+            collected: false,
+          },
+        ],
+        locations: [
+          {
+            id: 'loc_library',
+            name: '图书馆',
+            description: null,
+            visited: true,
+            completedZones: 1,
+            totalZones: 1,
+            zones: [
+              {
+                id: 'zone_library_notice',
+                prompt: '查看公告栏',
+                entryNodeId: 'node_library_01',
+                completedNodeId: 'node_library_done',
+                completed: true,
+              },
+            ],
+          },
+          {
+            id: 'loc_old_building',
+            name: '旧教学楼',
+            description: null,
+            visited: false,
+            completedZones: 0,
+            totalZones: 1,
+            zones: [
+              {
+                id: 'zone_building_blackboard',
+                prompt: '走近黑板',
+                entryNodeId: 'node_building_bb_01',
+                completedNodeId: 'node_building_bb_done',
+                completed: false,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    render(<App />);
+
+    expect(screen.getByText('碎片图鉴（1 / 2）')).toBeTruthy();
+    expect(screen.getByText('褪色社团海报')).toBeTruthy();
+    expect(screen.getByText('边缘被胶带反复修补的招新海报。')).toBeTruthy();
+    expect(screen.getByText('未收集')).toBeTruthy();
+    expect(screen.getByText('已到访 · 触发区 1/1')).toBeTruthy();
+    expect(screen.getByText('未到访 · 触发区 0/1')).toBeTruthy();
+    expect(screen.getByText('✓ 查看公告栏')).toBeTruthy();
+    expect(screen.getByText('○ 走近黑板')).toBeTruthy();
   });
 
   it('shows the roaming stage and lobby actions', async () => {

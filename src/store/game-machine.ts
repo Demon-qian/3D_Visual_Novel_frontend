@@ -3,6 +3,7 @@ import type {
   CurrentPlaythroughResponse,
   PlaythroughState,
 } from '../api/playthrough';
+import type { PlaythroughProgress } from '../api/progress';
 
 export type GameMode = 'lobby' | 'roaming' | 'dialogue' | 'ending';
 
@@ -31,6 +32,7 @@ export interface GameState {
   pendingChoice: PendingChoice | null;
   error: GameError | null;
   loading: boolean;
+  progress: PlaythroughProgress | null;
 }
 
 export type GameEvent =
@@ -46,6 +48,7 @@ export type GameEvent =
   | { type: 'ERROR'; error: GameError | null }
   | { type: 'CHOICE_PENDING'; pendingChoice: PendingChoice }
   | { type: 'CHOICE_CLEARED' }
+  | { type: 'PROGRESS_LOADED'; progress: PlaythroughProgress }
   | { type: 'NOTICE_DISMISSED' };
 
 export const initialGameState: GameState = {
@@ -56,6 +59,7 @@ export const initialGameState: GameState = {
   pendingChoice: null,
   error: null,
   loading: false,
+  progress: null,
 };
 
 export function completedNoticeOf(
@@ -140,6 +144,8 @@ export function reduceGameState(state: GameState, event: GameEvent): GameState {
       };
     case 'CHOICE_CLEARED':
       return { ...state, pendingChoice: null, loading: false };
+    case 'PROGRESS_LOADED':
+      return { ...state, progress: event.progress };
     case 'NOTICE_DISMISSED':
       return {
         ...state,
