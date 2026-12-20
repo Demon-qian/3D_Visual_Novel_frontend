@@ -1,6 +1,6 @@
 # 3D 视觉小说 · Frontend
 
-前端技术栈：Vite 8 + Three.js + React 19 + Tailwind CSS 4 + Zustand；当前已完成工程底座、typed API wrapper、启动时会话恢复、有限模式状态机/Zustand、最小业务 UI（登录、大厅、对话、结局、错误重试）、Three.js 漫游层（程序化场景、Pointer Lock 第一人称、包围盒碰撞、触发区判定）与跨地点切换（`GET /api/locations` + 漫游面板“前往其他地点”），三地点正式内容（v2.0.0）已落地并跑通双结局。API 客户端支持 Cookie 会话、按后端响应动态读取 CSRF Cookie 名并发送 CSRF 请求头。实施记录见 `plans/阶段二-3D可漫游.md` 与 `plans/阶段三-剧情闭环.md`。
+前端技术栈：Vite 8 + Three.js + React 19 + Tailwind CSS 4 + Zustand；当前已完成工程底座、typed API wrapper、启动时会话恢复、有限模式状态机/Zustand、最小业务 UI（登录、大厅、对话、结局、错误重试）、Three.js 漫游层（程序化场景、Pointer Lock 第一人称、包围盒碰撞、触发区判定）与跨地点切换（`GET /api/locations` + 漫游面板“前往其他地点”），三地点正式内容（v2.1.0）与程序化布局几何已落地并跑通双结局。API 客户端支持 Cookie 会话、按后端响应动态读取 CSRF Cookie 名并发送 CSRF 请求头。实施记录见 `plans/阶段二-3D可漫游.md` 与 `plans/阶段三-剧情闭环.md`。
 
 ## 环境要求
 
@@ -44,7 +44,7 @@ npm run api:check
 - `movement.ts`：纯函数 `clampFrameDelta`（异常或超长帧截断到 0.1s，防瞬移）、`applyLook`（俯仰限幅）、`computeMoveDelta`（按 yaw 计算方向并归一）。
 - `scene.ts`：`buildScene` 按后端下发 `spawn` / `geometry` / `triggerZones` 程序化生成地面、建筑、碰撞体与触发区标记（无外部模型与贴图），`disposeScene` 释放 geometry / material / texture。
 - `roaming-controller.ts`：`RoamingController` 负责 WebGLRenderer、相机、Pointer Lock、键盘与鼠标监听、rAF 循环、resize / 失焦 / `visibilitychange`（切后台清空按键并重置帧计时）处理与 `dispose()` 清理；`dispose()` 先 `forceContextLoss()` 再 `dispose()` 释放 WebGL 上下文。触发与交互通过回调交给 store。
-- `App.tsx`：`RoamingPanel` 经 `React.lazy` 按需加载（roaming 模式才拉取 Three.js chunk，主 chunk 约 240 kB，漫游 chunk 约 550 kB），加载中显示“正在加载 3D 场景…”。
+- `App.tsx`：`RoamingPanel` 经 `React.lazy` 按需加载（roaming 模式才拉取 Three.js chunk，主 chunk 约 240 kB / gzip 75 kB，漫游 chunk 约 548 kB / gzip 137 kB），加载中显示“正在加载 3D 场景…”。`vite.config.ts` 将 `chunkSizeWarningLimit` 设为 600，仅接受 Three.js 自身体积；后续若继续膨胀可为 three 配置 `manualChunks`。
 - `api/guards.ts`：`isPlaythroughState` 深度校验布局（spawn/geometry/bounds/triggerZones 全量校验），布局结构非法转换为 `INVALID_RESPONSE` 错误而不是渲染崩溃；`checkLayoutSupport` 同时做防御式兜底。
 
 操作：点击画面锁定视角，WASD 移动、鼠标转向，进入触发区后按 E 或点击交互；`Esc` 退出锁定后显示“点击画面锁定视角后开始漫游”遮罩。请求进行中（`loading` / `pendingChoice`）暂停移动与交互；进入对话/结局模式时组件卸载并释放全部资源。每次挂载在 effect 内新建 canvas 并在卸载时移除，避免复用已 `forceContextLoss` 的上下文。布局不支持或 WebGL 不可用时显示可读错误，不静默降级；锁定成功后自动清除先前的锁定失败提示。

@@ -6,6 +6,7 @@ import {
   type SceneLayout,
 } from '../three/layout';
 import { makeLayout } from './layout-fixture';
+import { campusLayouts } from './campus-layouts.fixture';
 
 describe('layout helpers', () => {
   it('collects buildings and colliders as solids', () => {
@@ -32,6 +33,25 @@ describe('layout helpers', () => {
       'building_main',
       'fence',
     ]);
+  });
+
+  it('collects non-empty solids from all three campus layouts', () => {
+    const layouts = campusLayouts();
+    expect(layouts.map((layout) => layout.locationId)).toEqual([
+      'loc_library',
+      'loc_old_building',
+      'loc_rooftop',
+    ]);
+
+    for (const layout of layouts) {
+      const solids = collectSolids(layout);
+      expect(layout.geometry.buildings.length).toBeGreaterThan(0);
+      expect(layout.geometry.colliders.length).toBeGreaterThan(0);
+      expect(solids.length).toBe(
+        layout.geometry.buildings.length + layout.geometry.colliders.length,
+      );
+      expect(checkLayoutSupport(layout)).toBeNull();
+    }
   });
 
   it('accepts a supported v1 box layout', () => {

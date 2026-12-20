@@ -1,0 +1,261 @@
+import type { SceneLayout } from '../three/layout';
+
+/**
+ * 与后端 content/story/scene-layouts.json 对齐的三地点布局镜像（layout v3 / v2 / v2），
+ * 用于前端漫游层几何、碰撞与可达性的回归测试。
+ */
+export function libraryLayout(): SceneLayout {
+  return {
+    id: 'layout_library_v3',
+    locationId: 'loc_library',
+    layoutVersion: 3,
+    schemaVersion: 1,
+    compatibleFromVersion: 1,
+    spawn: { x: 0, y: 0, z: 0, yaw: Math.PI },
+    geometry: {
+      buildings: [
+        {
+          id: 'lib_shelf_west',
+          type: 'box',
+          bounds: { minX: -9, minY: 0, minZ: -2, maxX: -7, maxY: 3, maxZ: 10 },
+        },
+        {
+          id: 'lib_shelf_east',
+          type: 'box',
+          bounds: { minX: 7, minY: 0, minZ: -2, maxX: 9, maxY: 3, maxZ: 10 },
+        },
+        {
+          id: 'lib_reading_table',
+          type: 'box',
+          bounds: { minX: -5, minY: 0, minZ: 2, maxX: -3, maxY: 1, maxZ: 5 },
+        },
+        {
+          id: 'lib_counter',
+          type: 'box',
+          bounds: { minX: 4, minY: 0, minZ: 6, maxX: 6, maxY: 1.1, maxZ: 9 },
+        },
+        {
+          id: 'lib_notice_board',
+          type: 'box',
+          bounds: { minX: -3, minY: 0, minZ: 10.2, maxX: 3, maxY: 2.5, maxZ: 10.6 },
+        },
+      ],
+      colliders: [
+        {
+          id: 'col_shelf_west',
+          type: 'box',
+          bounds: { minX: -9, minY: 0, minZ: -2, maxX: -7, maxY: 3, maxZ: 10 },
+        },
+        {
+          id: 'col_shelf_east',
+          type: 'box',
+          bounds: { minX: 7, minY: 0, minZ: -2, maxX: 9, maxY: 3, maxZ: 10 },
+        },
+        {
+          id: 'col_reading_table',
+          type: 'box',
+          bounds: { minX: -5, minY: 0, minZ: 2, maxX: -3, maxY: 1, maxZ: 5 },
+        },
+        {
+          id: 'col_counter',
+          type: 'box',
+          bounds: { minX: 4, minY: 0, minZ: 6, maxX: 6, maxY: 1.1, maxZ: 9 },
+        },
+        {
+          id: 'col_notice_board',
+          type: 'box',
+          bounds: { minX: -3, minY: 0, minZ: 10.2, maxX: 3, maxY: 2.5, maxZ: 10.6 },
+        },
+      ],
+    },
+    triggerZones: [
+      {
+        id: 'zone_library_notice',
+        bounds: { minX: -2, minY: 0, minZ: 6, maxX: 2, maxY: 2, maxZ: 10 },
+        prompt: '查看公告栏',
+        entryNodeId: 'node_library_01',
+        completedNodeId: 'node_library_done',
+      },
+    ],
+  };
+}
+
+export function oldBuildingLayout(): SceneLayout {
+  return {
+    id: 'layout_loc_old_building_v2',
+    locationId: 'loc_old_building',
+    layoutVersion: 2,
+    schemaVersion: 1,
+    compatibleFromVersion: 1,
+    spawn: { x: 0, y: 0, z: 0, yaw: Math.PI },
+    geometry: {
+      buildings: [
+        {
+          id: 'bld_blackboard_wall',
+          type: 'box',
+          bounds: { minX: -3, minY: 0, minZ: 10.2, maxX: 3, maxY: 2.5, maxZ: 10.6 },
+        },
+        {
+          id: 'bld_podium',
+          type: 'box',
+          bounds: { minX: -3.5, minY: 0, minZ: 3, maxX: -2.5, maxY: 1.1, maxZ: 4 },
+        },
+        {
+          id: 'bld_lockers',
+          type: 'box',
+          bounds: { minX: 10.2, minY: 0, minZ: 14, maxX: 10.6, maxY: 2.2, maxZ: 18 },
+        },
+        {
+          id: 'bld_desk_row_west',
+          type: 'box',
+          bounds: { minX: -6, minY: 0, minZ: 2, maxX: -5, maxY: 0.9, maxZ: 10 },
+        },
+        {
+          id: 'bld_desk_row_east',
+          type: 'box',
+          bounds: { minX: 5, minY: 0, minZ: 2, maxX: 6, maxY: 0.9, maxZ: 10 },
+        },
+      ],
+      colliders: [
+        {
+          id: 'col_blackboard_wall',
+          type: 'box',
+          bounds: { minX: -3, minY: 0, minZ: 10.2, maxX: 3, maxY: 2.5, maxZ: 10.6 },
+        },
+        {
+          id: 'col_podium',
+          type: 'box',
+          bounds: { minX: -3.5, minY: 0, minZ: 3, maxX: -2.5, maxY: 1.1, maxZ: 4 },
+        },
+        {
+          id: 'col_lockers',
+          type: 'box',
+          bounds: { minX: 10.2, minY: 0, minZ: 14, maxX: 10.6, maxY: 2.2, maxZ: 18 },
+        },
+        {
+          id: 'col_desk_row_west',
+          type: 'box',
+          bounds: { minX: -6, minY: 0, minZ: 2, maxX: -5, maxY: 0.9, maxZ: 10 },
+        },
+        {
+          id: 'col_desk_row_east',
+          type: 'box',
+          bounds: { minX: 5, minY: 0, minZ: 2, maxX: 6, maxY: 0.9, maxZ: 10 },
+        },
+      ],
+    },
+    triggerZones: [
+      {
+        id: 'zone_building_blackboard',
+        bounds: { minX: -2, minY: 0, minZ: 6, maxX: 2, maxY: 2, maxZ: 10 },
+        prompt: '走近黑板',
+        entryNodeId: 'node_building_bb_01',
+        completedNodeId: 'node_building_bb_done',
+      },
+      {
+        id: 'zone_building_lockers',
+        bounds: { minX: 6, minY: 0, minZ: 14, maxX: 10, maxY: 2, maxZ: 18 },
+        prompt: '检查储物柜',
+        entryNodeId: 'node_building_lk_01',
+        completedNodeId: 'node_building_lk_done',
+      },
+    ],
+  };
+}
+
+export function rooftopLayout(): SceneLayout {
+  return {
+    id: 'layout_loc_rooftop_v2',
+    locationId: 'loc_rooftop',
+    layoutVersion: 2,
+    schemaVersion: 1,
+    compatibleFromVersion: 1,
+    spawn: { x: 0, y: 0, z: 0, yaw: Math.PI },
+    geometry: {
+      buildings: [
+        {
+          id: 'roof_water_tank',
+          type: 'box',
+          bounds: { minX: -5, minY: 0, minZ: 8, maxX: -3, maxY: 3, maxZ: 12 },
+        },
+        {
+          id: 'roof_parapet_west',
+          type: 'box',
+          bounds: { minX: -10, minY: 0, minZ: -6, maxX: -9.6, maxY: 1.2, maxZ: 26 },
+        },
+        {
+          id: 'roof_parapet_east',
+          type: 'box',
+          bounds: { minX: 11.6, minY: 0, minZ: -6, maxX: 12, maxY: 1.2, maxZ: 26 },
+        },
+        {
+          id: 'roof_parapet_north',
+          type: 'box',
+          bounds: { minX: -10, minY: 0, minZ: -6, maxX: 12, maxY: 1.2, maxZ: -5.6 },
+        },
+        {
+          id: 'roof_fence',
+          type: 'box',
+          bounds: { minX: 4, minY: 0, minZ: 24.4, maxX: 8, maxY: 1.2, maxZ: 24.8 },
+        },
+        {
+          id: 'roof_vent',
+          type: 'box',
+          bounds: { minX: 4, minY: 0, minZ: 12, maxX: 5.5, maxY: 1, maxZ: 14 },
+        },
+      ],
+      colliders: [
+        {
+          id: 'col_water_tank',
+          type: 'box',
+          bounds: { minX: -5, minY: 0, minZ: 8, maxX: -3, maxY: 3, maxZ: 12 },
+        },
+        {
+          id: 'col_parapet_west',
+          type: 'box',
+          bounds: { minX: -10, minY: 0, minZ: -6, maxX: -9.6, maxY: 1.2, maxZ: 26 },
+        },
+        {
+          id: 'col_parapet_east',
+          type: 'box',
+          bounds: { minX: 11.6, minY: 0, minZ: -6, maxX: 12, maxY: 1.2, maxZ: 26 },
+        },
+        {
+          id: 'col_parapet_north',
+          type: 'box',
+          bounds: { minX: -10, minY: 0, minZ: -6, maxX: 12, maxY: 1.2, maxZ: -5.6 },
+        },
+        {
+          id: 'col_fence',
+          type: 'box',
+          bounds: { minX: 4, minY: 0, minZ: 24.4, maxX: 8, maxY: 1.2, maxZ: 24.8 },
+        },
+        {
+          id: 'col_vent',
+          type: 'box',
+          bounds: { minX: 4, minY: 0, minZ: 12, maxX: 5.5, maxY: 1, maxZ: 14 },
+        },
+      ],
+    },
+    triggerZones: [
+      {
+        id: 'zone_rooftop_tank',
+        bounds: { minX: -2, minY: 0, minZ: 8, maxX: 2, maxY: 2, maxZ: 12 },
+        prompt: '翻看水箱旁的纸箱',
+        entryNodeId: 'node_rooftop_tk_01',
+        completedNodeId: 'node_rooftop_tk_done',
+      },
+      {
+        id: 'zone_rooftop_fence',
+        bounds: { minX: 4, minY: 0, minZ: 20, maxX: 8, maxY: 2, maxZ: 24 },
+        prompt: '望向围栏缝隙',
+        entryNodeId: 'node_rooftop_fn_01',
+        completedNodeId: 'node_rooftop_fn_done',
+      },
+    ],
+  };
+}
+
+export function campusLayouts(): SceneLayout[] {
+  return [libraryLayout(), oldBuildingLayout(), rooftopLayout()];
+}

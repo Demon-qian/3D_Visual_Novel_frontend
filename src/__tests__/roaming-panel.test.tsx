@@ -118,7 +118,7 @@ describe('RoamingPanel lifecycle', () => {
     );
     setRoamingState();
 
-    render(<RoamingPanel />);
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
 
     const switchButton = await screen.findByRole('button', { name: '旧教学楼' });
     expect(screen.queryByRole('button', { name: '图书馆' })).toBeNull();
