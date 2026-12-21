@@ -52,3 +52,9 @@ npm run api:check
 相关单测：`src/__tests__/{collision,trigger,movement,layout,scene,roaming-controller,roaming-panel,guards}.test.ts` 与 `GameUI.test.tsx`（漫游接线与 StrictMode 卸载清理）。
 
 实施计划与验收清单见 `plans/阶段一-工程底座与契约基线.md` 与 `plans/阶段二-3D可漫游.md`。
+
+## 阶段五联调狗粮（2026-12-21）
+
+- 阶段四旧存档迁移方案关闭为“严格拒绝、不静默迁移”（详见 `backend/plans/阶段一-工程底座与契约基线.md`），前端无需改动。
+- 自动化补测：`use-game-store.test.ts` 新增 409 触发冲突重拉当前快照、422 非法选项保留原快照并记录错误码两条用例；`npm run verify` 通过（14 files / 129 tests，build 无告警）。
+- 真实浏览器走查（`http://localhost:5173`，IDE 内置浏览器，Pointer Lock 用 CDP 模拟锁定；桌面真实 Pointer Lock/鼠标转向手感仍以人工确认为准）：登录恢复 → 新游戏 → 图书馆触发对话/刷新恢复/普通结局 → 大厅图鉴一致 → 旧教学楼（黑板、储物柜，含侧分支回主链）→ 天台（水箱、围栏，含侧分支回主链，绕通风口）→ 切回图书馆集齐 5 碎片达真结局（version 32）→ 返回大厅图鉴 5/5、三地点触发区全 ✓ → 注入图鉴接口 409 显示错误码与 requestId 并重试恢复；控制台无 error/warn。记录见 `plans/阶段三-剧情闭环.md` 第 10 节。

@@ -402,6 +402,68 @@ describe('useGameStore', () => {
     expect(useGameStore.getState().playthrough).toEqual(next);
   });
 
+  it('refetches the current snapshot after a 409 trigger conflict', async () => {
+    const initial = makePlaythrough({ version: 1 });
+    const refreshed = makePlaythrough({ version: 2 });
+    useGameStore.setState({
+      ...initialGameState,
+      session,
+      playthrough: initial,
+      mode: 'roaming',
+    });
+    vi.mocked(interactTriggerApi).mockRejectedValue(
+      new ApiError(409, { code: 'VERSION_CONFLICT', message: '版本冲突' }),
+    );
+    vi.mocked(fetchCurrentPlaythrough).mockResolvedValue(current(refreshed));
+
+    await useGameStore.getState().interactTrigger('zone_library_notice');
+
+    expect(fetchCurrentPlaythrough).toHaveBeenCalledTimes(1);
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'roaming',
+      playthrough: refreshed,
+      error: null,
+      loading: false,
+    });
+  });
+
+  it('shows a readable error and keeps the snapshot when a choice is rejected as illegal', async () => {
+    const initial = makePlaythrough({
+      version: 2,
+      currentNodeId: 'node_library_01',
+    });
+    useGameStore.setState({
+      ...initialGameState,
+      session,
+      playthrough: initial,
+      mode: 'dialogue',
+    });
+    vi.mocked(submitChoiceApi).mockRejectedValue(
+      new ApiError(422, {
+        code: 'ILLEGAL_CHOICE',
+        message: '选项不属于当前节点',
+        requestId: 'req-illegal',
+      }),
+    );
+
+    await useGameStore
+      .getState()
+      .submitChoice('node_library_01', 'choice_building_bb_01_read');
+
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'dialogue',
+      playthrough: initial,
+      pendingChoice: null,
+      loading: false,
+      error: {
+        code: 'ILLEGAL_CHOICE',
+        message: '选项不属于当前节点',
+        requestId: 'req-illegal',
+        status: 422,
+      },
+    });
+  });
+
   it('keeps the session when returning to the lobby from an ending', () => {
     useGameStore.setState({
       ...initialGameState,
