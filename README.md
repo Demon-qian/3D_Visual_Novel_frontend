@@ -58,3 +58,9 @@ npm run api:check
 - 阶段四旧存档迁移方案关闭为“严格拒绝、不静默迁移”（详见 `backend/plans/阶段一-工程底座与契约基线.md`），前端无需改动。
 - 自动化补测：`use-game-store.test.ts` 新增 409 触发冲突重拉当前快照、422 非法选项保留原快照并记录错误码两条用例；`npm run verify` 通过（14 files / 129 tests，build 无告警）。
 - 真实浏览器走查（`http://localhost:5173`，IDE 内置浏览器，Pointer Lock 用 CDP 模拟锁定；桌面真实 Pointer Lock/鼠标转向手感仍以人工确认为准）：登录恢复 → 新游戏 → 图书馆触发对话/刷新恢复/普通结局 → 大厅图鉴一致 → 旧教学楼（黑板、储物柜，含侧分支回主链）→ 天台（水箱、围栏，含侧分支回主链，绕通风口）→ 切回图书馆集齐 5 碎片达真结局（version 32）→ 返回大厅图鉴 5/5、三地点触发区全 ✓ → 注入图鉴接口 409 显示错误码与 requestId 并重试恢复；控制台无 error/warn。记录见 `plans/阶段三-剧情闭环.md` 第 10 节。
+
+## 发布验收口径（2026-12-21）
+
+- 统一发布验收清单见 `plans/发布验收清单.md`（与 `backend/plans/发布验收清单.md` 同一状态口径）：阶段一/二/三/四完成，阶段五自动化与内置浏览器狗粮完成；真实桌面 Pointer Lock/鼠标转向手感为待使用者人工确认项（清单第 4 节）。
+- 最终数字：`npm run verify` 14 files / 129 tests 通过，build 无告警（主 chunk 244.78 kB / gzip 76.13 kB，漫游 chunk 548.42 kB / gzip 136.87 kB）；`npm audit --audit-level=moderate` 0 漏洞（CI 新增独立 `audit` job）；`frontend/openapi.json` 与后端一致。
+- 真实桌面浏览器确认完成后，请把结果与日期写回 `plans/阶段三-剧情闭环.md` 第 11 节（区分“CDP 模拟”与“真实桌面手感”）。

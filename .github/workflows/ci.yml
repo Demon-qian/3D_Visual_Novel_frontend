@@ -33,3 +33,26 @@ jobs:
 
       - name: Verify
         run: npm run verify
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22.23.4
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.4
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Use npm 10.9.9
+        run: npm install -g npm@10.9.9
+
+      - name: Install dependencies
+        run: npm ci
+
+      # 前端依赖审计作为发布门槛：当前 lockfile 审计 0 漏洞。
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
