@@ -42,7 +42,7 @@ npm run api:check
 - `collision.ts`：纯函数 `overlapsPlayerHeight` / `isBlocked` / `resolveCircleSolids` / `moveWithCollision`（圆脚印对 AABB，按 `MAX_SUBSTEP` 子步推进防止穿薄墙）。
 - `trigger.ts`：纯函数 `isInsideZone` / `findActiveZone`。
 - `movement.ts`：纯函数 `clampFrameDelta`（异常或超长帧截断到 0.1s，防瞬移）、`applyLook`（俯仰限幅）、`computeMoveDelta`（按 yaw 计算方向并归一）。
-- `scene.ts`：`buildScene` 按后端下发 `spawn` / `geometry` / `triggerZones` 程序化生成地面、建筑、碰撞体与触发区标记（无外部模型与贴图），`disposeScene` 释放 geometry / material / texture。
+- `scene.ts`：`buildScene` 按后端下发 `spawn` / `geometry` / `triggerZones` 程序化生成地面、建筑、碰撞体与触发区标记（v1.0.0 为纯程序化，无外部模型与贴图），`disposeScene` 释放 geometry / material / texture。阶段六起允许低模 GLB 美术资产（见 `docs/阶段六-校园与美术升级已定决策.md`）。
 - `roaming-controller.ts`：`RoamingController` 负责 WebGLRenderer、相机、Pointer Lock、键盘与鼠标监听、rAF 循环、resize / 失焦 / `visibilitychange`（切后台清空按键并重置帧计时）处理与 `dispose()` 清理；`dispose()` 先 `forceContextLoss()` 再 `dispose()` 释放 WebGL 上下文。触发与交互通过回调交给 store。
 - `App.tsx`：`RoamingPanel` 经 `React.lazy` 按需加载（roaming 模式才拉取 Three.js chunk，主 chunk 约 240 kB / gzip 75 kB，漫游 chunk 约 548 kB / gzip 137 kB），加载中显示“正在加载 3D 场景…”。`vite.config.ts` 将 `chunkSizeWarningLimit` 设为 600，仅接受 Three.js 自身体积；后续若继续膨胀可为 three 配置 `manualChunks`。
 - `api/guards.ts`：`isPlaythroughState` 深度校验布局（spawn/geometry/bounds/triggerZones 全量校验），布局结构非法转换为 `INVALID_RESPONSE` 错误而不是渲染崩溃；`checkLayoutSupport` 同时做防御式兜底。
