@@ -19,6 +19,29 @@ vi.mock('../api/locations', () => ({
   fetchLocations: vi.fn(),
 }));
 
+const { fetchLocationsMock, fetchProgressMock } = vi.hoisted(() => ({
+  fetchLocationsMock: vi.fn(),
+  fetchProgressMock: vi.fn(),
+}));
+
+vi.mock('../api/locations', () => ({
+  fetchLocationLayout: vi.fn(),
+  fetchLocations: fetchLocationsMock,
+}));
+
+vi.mock('../api/progress', () => ({
+  fetchProgress: fetchProgressMock,
+}));
+
+vi.mock('../three/roaming-controller', () => {
+  class FakeRoamingController {
+    dispose(): void {
+      // 测试用替身：不创建真实 WebGL 上下文
+    }
+  }
+  return { RoamingController: FakeRoamingController };
+});
+
 const bootstrapMock = vi.mocked(bootstrapSession);
 
 const unauthenticated: SessionBootstrapResult = {
@@ -67,7 +90,19 @@ const authenticated: SessionBootstrapResult = {
 };
 
 beforeEach(() => {
+  vi.clearAllMocks();
   bootstrapMock.mockResolvedValue(unauthenticated);
+  fetchLocationsMock.mockResolvedValue([]);
+  fetchProgressMock.mockResolvedValue({
+    hasActivePlaythrough: false,
+    playthroughId: null,
+    status: null,
+    currentLocationId: null,
+    collectedFragmentCount: 0,
+    totalFragmentCount: 0,
+    fragments: [],
+    locations: [],
+  });
 });
 
 afterEach(() => {
@@ -154,8 +189,8 @@ describe('App stage six preview', () => {
 
     render(<App />);
 
-    expect(await screen.findByText(/预览模式 · 交互已禁用/)).toBeTruthy();
-    expect(fetchLocationLayout).toHaveBeenCalledWith('loc_campus');
+    expect(await screen.findByText(/预览模式 · 交互已禁用；开始新游戏后可探索/)).toBeTruthy();
+    expect(fetchLocationLayout).toHaveBeenCalledWith('loc_campus', expect.any(AbortSignal));
     expect(screen.getByText(/校园 · loc_campus/)).toBeTruthy();
   });
 

@@ -8,6 +8,20 @@ import type { RendererLike } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
 import { makeLayout } from './layout-fixture';
 
+const { fetchLocationsMock, fetchProgressMock } = vi.hoisted(() => ({
+  fetchLocationsMock: vi.fn(),
+  fetchProgressMock: vi.fn(),
+}));
+
+vi.mock('../api/locations', () => ({
+  fetchLocations: fetchLocationsMock,
+  fetchLocationLayout: vi.fn(),
+}));
+
+vi.mock('../api/progress', () => ({
+  fetchProgress: fetchProgressMock,
+}));
+
 function playthrough(layout = makeLayout(), version = 1): PlaythroughState {
   return {
     playthroughId: '1',
@@ -41,6 +55,19 @@ function setRoamingState(layout = makeLayout()): void {
   });
 }
 
+function emptyProgress() {
+  return {
+    hasActivePlaythrough: false,
+    playthroughId: null,
+    status: null,
+    currentLocationId: null,
+    collectedFragmentCount: 0,
+    totalFragmentCount: 0,
+    fragments: [],
+    locations: [],
+  };
+}
+
 interface FakeRenderer {
   setSize: Mock<RendererLike['setSize']>;
   setPixelRatio: Mock<RendererLike['setPixelRatio']>;
@@ -60,15 +87,15 @@ function createFakeRenderer(): FakeRenderer {
 }
 
 beforeEach(() => {
-  // 地点列表默认离线失败（只隐藏切换入口），需要时在用例内覆盖 fetch
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+  vi.clearAllMocks();
+  fetchLocationsMock.mockResolvedValue([]);
+  fetchProgressMock.mockResolvedValue(emptyProgress());
 });
 
 afterEach(() => {
   cleanup();
   useGameStore.getState().reset();
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 describe('RoamingPanel lifecycle', () => {
@@ -104,20 +131,13 @@ describe('RoamingPanel lifecycle', () => {
   });
 
   it('lists other locations in the menu fallback and switches with enterLocation', async () => {
-    const enterLocation = vi.fn().mockResolvedValue(undefined);
-    useGameStore.setState({ enterLocation });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve([
-          { id: 'loc_library', name: '图书馆', description: null },
-          { id: 'loc_old_building', name: '旧教学楼', description: null },
-        ]),
-      }),
-    );
+    fetchLocationsMock.mockResolvedValue([
+      { id: 'loc_library', name: '图书馆', description: null },
+      { id: 'loc_old_building', name: '旧教学楼', description: null },
+    ]);
     setRoamingState();
+    const enterLocation = vi.spyOn(useGameStore.getState(), 'enterLocation');
+    enterLocation.mockResolvedValue(undefined);
 
     render(<RoamingPanel createRenderer={createFakeRenderer} />);
 
@@ -127,6 +147,7 @@ describe('RoamingPanel lifecycle', () => {
     fireEvent.click(switchButton);
 
     expect(enterLocation).toHaveBeenCalledWith('loc_old_building');
+    enterLocation.mockRestore();
   });
 
   it('shows the light HUD with minimap and menu button', () => {
@@ -148,7 +169,7 @@ describe('RoamingPanel lifecycle', () => {
     expect(screen.getByRole('button', { name: '菜单' })).toBeTruthy();
   });
 
-  it('renders the stage in preview mode with interaction disabled', () => {
+  it('renders the stage in preview mode with interaction disabled and never shows an E prompt', () => {
     render(
       <PreviewRoamingStage
         layout={makeLayout()}
@@ -159,6 +180,9 @@ describe('RoamingPanel lifecycle', () => {
     );
     expect(screen.getByTestId('roaming-canvas')).toBeTruthy();
     expect(screen.getAllByText(/预览模式/).length).toBeGreaterThan(0);
+    // 预览态即使玩家在触发区/门户内，也不显示“按 E”交互提示
+    expect(screen.queryByText('离开测试地点')).toBeNull();
+    expect(screen.queryByText('查看公告栏')).toBeNull();
   });
 
   it('shows a readable error when the renderer cannot be created', async () => {

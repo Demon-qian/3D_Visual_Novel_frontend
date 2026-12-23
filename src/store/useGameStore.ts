@@ -26,7 +26,7 @@ export interface GameStore extends GameState {
   logout: () => Promise<void>;
   refreshCurrent: () => Promise<void>;
   loadProgress: () => Promise<void>;
-  loadPreview: () => Promise<void>;
+  loadPreview: (signal?: AbortSignal) => Promise<void>;
   startNew: () => Promise<void>;
   enterLocation: (locationId: string) => Promise<void>;
   interactTrigger: (triggerId: string) => Promise<void>;
@@ -214,7 +214,7 @@ export const useGameStore = create<GameStore>((set, get) => {
      * 阶段六：未开局（无 active 存档，含 ended）时只读预加载校园当前布局。
      * 只调用只读 GET /api/locations/:locationId/layout，不创建 playthrough、不写 checkpoint。
      */
-    loadPreview: async (): Promise<void> => {
+    loadPreview: async (signal): Promise<void> => {
       const { session, playthrough, previewStatus } = get();
       if (!session?.authenticated || playthrough?.status === 'active') {
         return;
@@ -224,15 +224,34 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
       dispatch({ type: 'PREVIEW_LOADING' });
       try {
-        const layout = await fetchLocationLayout(PREVIEW_LOCATION_ID);
+        const layout = await fetchLocationLayout(PREVIEW_LOCATION_ID, signal);
+        // await 后二次校验：加载中可能已开始新游戏/继续游戏/退出登录或已卸载
+        if (signal?.aborted) {
+          dispatch({ type: 'PREVIEW_CANCELLED' });
+          return;
+        }
+        const current = get();
+        if (
+          current.session?.authenticated !== true ||
+          current.playthrough?.status === 'active'
+        ) {
+          return;
+        }
         dispatch({
           type: 'PREVIEW_LOADED',
           preview: { locationId: PREVIEW_LOCATION_ID, layout },
         });
       } catch (error) {
+        if (signal?.aborted) {
+          dispatch({ type: 'PREVIEW_CANCELLED' });
+          return;
+        }
         const gameError = toGameError(error);
         if (gameError.status === 401) {
           dispatch({ type: 'SESSION_CLEARED' });
+          return;
+        }
+        if (get().playthrough?.status === 'active') {
           return;
         }
         dispatch({ type: 'PREVIEW_FAILED', error: gameError });

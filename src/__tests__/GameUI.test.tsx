@@ -222,11 +222,14 @@ describe('game UI', () => {
     expect(screen.getByText('碎片图鉴（1 / 2）')).toBeTruthy();
     expect(screen.getByText('褪色社团海报')).toBeTruthy();
     expect(screen.getByText('边缘被胶带反复修补的招新海报。')).toBeTruthy();
-    expect(screen.getByText('未收集')).toBeTruthy();
-    expect(screen.getByText('已到访 · 触发区 1/1')).toBeTruthy();
-    expect(screen.getByText('未到访 · 触发区 0/1')).toBeTruthy();
-    expect(screen.getByText('✓ 查看公告栏')).toBeTruthy();
-    expect(screen.getByText('○ 走近黑板')).toBeTruthy();
+    expect(screen.getAllByText('未收集').length).toBeGreaterThan(0);
+    expect(screen.getByText('已到访')).toBeTruthy();
+    expect(screen.getByText('未到访')).toBeTruthy();
+    expect(screen.getByTestId('location-progress-loc_library').textContent).toContain('1 / 1');
+    expect(screen.getByTestId('location-progress-loc_old_building').textContent).toContain('0 / 1');
+    // 已确认静态稿：地点卡不列 prompt
+    expect(screen.queryByText(/查看公告栏/)).toBeNull();
+    expect(screen.queryByText(/走近黑板/)).toBeNull();
   });
 
   it('shows a readable progress error with retry instead of staying on loading', () => {

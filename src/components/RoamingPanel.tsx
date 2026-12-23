@@ -11,6 +11,10 @@ import { useGameStore } from '../store/useGameStore';
 import { Minimap } from './Minimap';
 import { HudMenu } from './HudMenu';
 
+const PLAYER_UPDATE_INTERVAL_MS = 100;
+const PLAYER_UPDATE_DISTANCE = 0.05;
+const PLAYER_UPDATE_YAW = 0.01;
+
 export interface RoamingPanelProps {
   /** 仅测试注入使用；默认创建 WebGLRenderer。 */
   createRenderer?: RendererFactory;
@@ -49,6 +53,12 @@ export function RoamingStage({
   const [locked, setLocked] = useState(false);
   const [sceneError, setSceneError] = useState<string | null>(null);
   const [player, setPlayer] = useState<{ x: number; z: number; yaw: number } | null>(null);
+  const lastPlayerUpdateRef = useRef<{
+    at: number;
+    x: number;
+    z: number;
+    yaw: number;
+  } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const playthrough = useGameStore((state) => state.playthrough);
   const progress = useGameStore((state) => state.progress);
@@ -135,9 +145,27 @@ export function RoamingStage({
             }
           },
           onPlayerUpdate: (state) => {
-            if (!disposed) {
-              setPlayer(state);
+            if (disposed) {
+              return;
             }
+            const now = Date.now();
+            const previous = lastPlayerUpdateRef.current;
+            if (
+              previous &&
+              now - previous.at < PLAYER_UPDATE_INTERVAL_MS &&
+              Math.abs(state.x - previous.x) < PLAYER_UPDATE_DISTANCE &&
+              Math.abs(state.z - previous.z) < PLAYER_UPDATE_DISTANCE &&
+              Math.abs(state.yaw - previous.yaw) < PLAYER_UPDATE_YAW
+            ) {
+              return;
+            }
+            lastPlayerUpdateRef.current = {
+              at: now,
+              x: state.x,
+              z: state.z,
+              yaw: state.yaw,
+            };
+            setPlayer(state);
           },
           onLockChange: (isLocked) => {
             if (!disposed) {
@@ -160,7 +188,7 @@ export function RoamingStage({
       controller?.dispose();
       canvas.remove();
     };
-  }, [layoutKey, createRenderer, showHud]);
+  }, [layoutKey, createRenderer]);
 
   const openMenu = useCallback(() => setMenuOpen(true), []);
 
@@ -211,22 +239,22 @@ export function RoamingStage({
           />
         </>
       ) : (
-        <p className="pointer-events-none absolute left-3 top-3 text-xs text-slate-300">
+        <p className="pointer-events-none absolute left-3 top-3 text-xs text-[var(--vn-color-text)]">
           WASD 移动 · 鼠标转向 · E 交互
         </p>
       )}
-      {preview && !locked && !sceneError ? (
+      {preview && !sceneError ? (
         <p className="pointer-events-none absolute bottom-12 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
           预览模式 · 交互已禁用
         </p>
-      ) : locked && activePortal ? (
+      ) : !busy && locked && activePortal ? (
         <p className="pointer-events-none absolute bottom-12 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md">
           <kbd className="mr-1.5 rounded-[2px] border border-[rgba(194,101,60,0.6)] px-1.5 py-0.5 font-[var(--vn-font-display)] text-[11px] text-[var(--vn-color-accent-strong)]">
             E
           </kbd>
           {activePortal.prompt}
         </p>
-      ) : locked && activeZone ? (
+      ) : !busy && locked && activeZone ? (
         <p className="pointer-events-none absolute bottom-12 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md">
           <kbd className="mr-1.5 rounded-[2px] border border-[rgba(194,101,60,0.6)] px-1.5 py-0.5 font-[var(--vn-font-display)] text-[11px] text-[var(--vn-color-accent-strong)]">
             E
@@ -238,8 +266,7 @@ export function RoamingStage({
         <>
           <p className="pointer-events-none absolute bottom-4 left-3 z-10 text-[10px] tracking-[0.12em] text-[var(--vn-color-text-muted)] text-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
             <b className="font-medium text-[var(--vn-color-text)]">WASD</b> 移动 ·{' '}
-            <b className="font-medium text-[var(--vn-color-text)]">Shift</b> 奔跑 ·{' '}
-            <b className="font-medium text-[var(--vn-color-text)]">M</b> 地图 ·{' '}
+            <b className="font-medium text-[var(--vn-color-text)]">E</b> 交互 ·{' '}
             <b className="font-medium text-[var(--vn-color-text)]">V</b> 视角（预留）
           </p>
           <span className="pointer-events-none absolute bottom-4 right-3 z-10 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.45)] px-3 py-1.5 text-[11px] tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
@@ -249,14 +276,14 @@ export function RoamingStage({
         </>
       ) : null}
       {!locked && !sceneError ? (
-        <p className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-slate-950/70 text-xs text-slate-200">
+        <p className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-[rgba(10,11,13,0.7)] text-xs text-[var(--vn-color-text)]">
           点击画面锁定视角后开始漫游
         </p>
       ) : null}
       {sceneError ? (
         <p
           role="alert"
-          className="pointer-events-none absolute inset-x-3 bottom-3 z-20 rounded bg-rose-950/80 px-3 py-2 text-xs text-rose-200"
+          className="pointer-events-none absolute inset-x-3 bottom-3 z-20 rounded bg-[rgba(60,20,18,0.85)] px-3 py-2 text-xs text-[#f3c9c4]"
         >
           {sceneError}
         </p>

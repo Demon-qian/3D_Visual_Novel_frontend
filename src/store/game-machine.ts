@@ -74,6 +74,7 @@ export type GameEvent =
   | { type: 'PREVIEW_LOADING' }
   | { type: 'PREVIEW_LOADED'; preview: PreviewState }
   | { type: 'PREVIEW_FAILED'; error: GameError }
+  | { type: 'PREVIEW_CANCELLED' }
   | { type: 'NOTICE_DISMISSED' };
 
 export const initialGameState: GameState = {
@@ -92,15 +93,18 @@ export const initialGameState: GameState = {
   previewError: null,
 };
 
-/** 当前是否处于只读预览校园（未开局或 ending 存档），此状态不得调用任何写接口。 */
-export function isPreviewActive(state: Pick<GameState, 'session' | 'playthrough' | 'preview'>): boolean {
-  if (state.session?.authenticated !== true) {
-    return false;
+function previewFieldsFor(
+  playthrough: PlaythroughState | null,
+  state: GameState,
+): Pick<GameState, 'preview' | 'previewStatus' | 'previewError'> {
+  if (playthrough?.status === 'active') {
+    return { preview: null, previewStatus: 'idle', previewError: null };
   }
-  if (state.playthrough?.status === 'active') {
-    return false;
-  }
-  return state.preview !== null;
+  return {
+    preview: state.preview,
+    previewStatus: state.previewStatus,
+    previewError: state.previewError,
+  };
 }
 
 export function completedNoticeOf(
@@ -145,6 +149,7 @@ export function reduceGameState(state: GameState, event: GameEvent): GameState {
         pendingChoice: null,
         error: null,
         loading: false,
+        ...previewFieldsFor(playthrough, state),
       };
     }
     case 'CURRENT_LOADED': {
@@ -158,6 +163,7 @@ export function reduceGameState(state: GameState, event: GameEvent): GameState {
         pendingChoice: null,
         error: null,
         loading: false,
+        ...previewFieldsFor(playthrough, state),
       };
     }
     case 'SNAPSHOT_LOADED': {
@@ -170,10 +176,7 @@ export function reduceGameState(state: GameState, event: GameEvent): GameState {
         pendingChoice: null,
         error: null,
         loading: false,
-        // 开始新游戏/进入正常漫游后自然退出只读预览子态
-        preview: event.playthrough.status === 'active' ? null : state.preview,
-        previewStatus: event.playthrough.status === 'active' ? 'idle' : state.previewStatus,
-        previewError: null,
+        ...previewFieldsFor(event.playthrough, state),
       };
     }
     case 'SESSION_CLEARED':
@@ -208,6 +211,10 @@ export function reduceGameState(state: GameState, event: GameEvent): GameState {
     case 'PREVIEW_LOADING':
       return { ...state, previewStatus: 'loading', previewError: null };
     case 'PREVIEW_LOADED':
+      // active 存档已生效时忽略延迟返回的预览布局，避免写操作被 preview 锁死
+      if (state.playthrough?.status === 'active') {
+        return { ...state, preview: null, previewStatus: 'idle', previewError: null };
+      }
       return {
         ...state,
         preview: event.preview,
@@ -216,6 +223,11 @@ export function reduceGameState(state: GameState, event: GameEvent): GameState {
       };
     case 'PREVIEW_FAILED':
       return { ...state, previewStatus: 'error', previewError: event.error };
+    case 'PREVIEW_CANCELLED':
+      // 卸载/取消时回到 idle，避免下次挂载被 loading 状态挡住
+      return state.previewStatus === 'loading'
+        ? { ...state, previewStatus: 'idle' }
+        : state;
     case 'NOTICE_DISMISSED':
       return {
         ...state,

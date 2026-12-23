@@ -42,7 +42,7 @@ export function PreviewRoamingStage({
           key={layoutKey}
           layout={layout}
           layoutKey={layoutKey}
-          busy
+          busy={false}
           preview
           createRenderer={createRenderer}
           onInteract={() => undefined}

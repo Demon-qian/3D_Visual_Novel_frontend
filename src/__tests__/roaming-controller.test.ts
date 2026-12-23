@@ -533,6 +533,11 @@ describe('roaming controller preview interaction gate', () => {
     pressKey('keydown', 'KeyE');
     expect(onInteract).not.toHaveBeenCalled();
     expect(onPortalInteract).not.toHaveBeenCalled();
+
+    // 点击锁定画面时也不触发交互
+    canvas.dispatchEvent(new MouseEvent('click'));
+    expect(onInteract).not.toHaveBeenCalled();
+    expect(onPortalInteract).not.toHaveBeenCalled();
   });
 
   it('reports player position updates when onPlayerUpdate is provided', () => {

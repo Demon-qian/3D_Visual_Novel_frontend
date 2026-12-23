@@ -63,10 +63,12 @@ export default function App() {
   const previewStatus = useGameStore((state) => state.previewStatus);
   const previewError = useGameStore((state) => state.previewError);
   const healthController = useRef<AbortController | null>(null);
+  // 未开局（无 active 存档且无 ended 存档）时加载只读校园预览；
+  // ended 存档先在结局页展示（开始新游戏 / 返回大厅），返回大厅后进入预览。
   const needsPreview =
     session?.authenticated === true &&
     mode === 'lobby' &&
-    (playthrough === null || playthrough.status === 'ended');
+    playthrough === null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,9 +77,12 @@ export default function App() {
   }, [bootstrap]);
 
   useEffect(() => {
-    if (needsPreview) {
-      void loadPreview();
+    if (!needsPreview) {
+      return;
     }
+    const controller = new AbortController();
+    void loadPreview(controller.signal);
+    return () => controller.abort();
   }, [needsPreview, loadPreview]);
 
   useEffect(

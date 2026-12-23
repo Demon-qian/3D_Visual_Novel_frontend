@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import type { PlaythroughState } from '../api/playthrough';
-import { initialGameState } from '../store/game-machine';
+import { initialGameState, reduceGameState } from '../store/game-machine';
 import { useGameStore } from '../store/useGameStore';
 
 vi.mock('../api/auth', () => ({
@@ -552,7 +552,7 @@ describe('useGameStore preview sub-state (stage six)', () => {
 
     await useGameStore.getState().loadPreview();
 
-    expect(fetchLocationLayout).toHaveBeenCalledWith('loc_campus');
+    expect(fetchLocationLayout).toHaveBeenCalledWith('loc_campus', undefined);
     expect(useGameStore.getState()).toMatchObject({
       preview: { locationId: 'loc_campus' },
       previewStatus: 'ready',
@@ -644,6 +644,114 @@ describe('useGameStore preview sub-state (stage six)', () => {
     expect(useGameStore.getState().previewError).toMatchObject({
       code: 'LOCATION_NOT_FOUND',
       status: 404,
+    });
+  });
+});
+
+describe('useGameStore preview race conditions (stage six review)', () => {
+  it('allows write actions after refreshCurrent resolves an active snapshot from preview', async () => {
+    const active = makePlaythrough({ version: 2 });
+    useGameStore.setState({
+      ...initialGameState,
+      session,
+      playthrough: null,
+      preview: { locationId: 'loc_campus', layout: previewLayout() },
+      previewStatus: 'ready',
+    });
+    vi.mocked(fetchCurrentPlaythrough).mockResolvedValue(current(active));
+    vi.mocked(enterLocationApi).mockResolvedValue(makePlaythrough({ version: 3 }));
+
+    await useGameStore.getState().refreshCurrent();
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'roaming',
+      preview: null,
+      previewStatus: 'idle',
+    });
+
+    await useGameStore.getState().enterLocation('loc_library');
+    expect(enterLocationApi).toHaveBeenCalledWith({
+      playthroughId: '1',
+      locationId: 'loc_library',
+      expectedVersion: 2,
+    });
+
+    vi.mocked(interactTriggerApi).mockResolvedValue(makePlaythrough({ version: 4 }));
+    await useGameStore.getState().interactTrigger('zone_library_notice');
+    expect(interactTriggerApi).toHaveBeenCalledTimes(1);
+
+    vi.mocked(submitChoiceApi).mockResolvedValue(
+      makePlaythrough({ version: 5, currentNodeId: 'node_library_02' }),
+    );
+    await useGameStore
+      .getState()
+      .submitChoice('node_library_01', 'choice_library_01_take');
+    expect(submitChoiceApi).toHaveBeenCalledTimes(1);
+    expect(useGameStore.getState().error).toBeNull();
+  });
+
+  it('does not let a delayed preview response overwrite an active snapshot', async () => {
+    let resolvePreview: (layout: SceneLayout) => void = () => undefined;
+    useGameStore.setState({ session, playthrough: null });
+    vi.mocked(fetchLocationLayout).mockReturnValue(
+      new Promise<SceneLayout>((resolve) => {
+        resolvePreview = resolve;
+      }),
+    );
+
+    const pending = useGameStore.getState().loadPreview();
+    // 加载中开始新游戏：active 快照生效
+    const active = makePlaythrough({ version: 1 });
+    vi.mocked(createPlaythrough).mockResolvedValue(active);
+    await useGameStore.getState().startNew();
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'roaming',
+      playthrough: active,
+    });
+
+    resolvePreview(previewLayout());
+    await pending;
+
+    expect(useGameStore.getState()).toMatchObject({
+      preview: null,
+      previewStatus: 'idle',
+    });
+
+    // 写操作仍可用
+    vi.mocked(enterLocationApi).mockResolvedValue(makePlaythrough({ version: 2 }));
+    await useGameStore.getState().enterLocation('loc_library');
+    expect(enterLocationApi).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores PREVIEW_LOADED when an active snapshot is already loaded', () => {
+    const active = makePlaythrough();
+    const loaded = reduceGameState(
+      {
+        ...initialGameState,
+        session,
+        playthrough: active,
+        mode: 'roaming',
+      },
+      {
+        type: 'PREVIEW_LOADED',
+        preview: { locationId: 'loc_campus', layout: previewLayout() },
+      },
+    );
+    expect(loaded.preview).toBeNull();
+    expect(loaded.previewStatus).toBe('idle');
+  });
+
+  it('does not dispatch PREVIEW_FAILED when the request was aborted', async () => {
+    useGameStore.setState({ session, playthrough: null });
+    vi.mocked(fetchLocationLayout).mockRejectedValue(
+      new ApiError(0, { code: 'REQUEST_ABORTED', message: '请求已取消' }),
+    );
+    const controller = new AbortController();
+    controller.abort();
+    await useGameStore.getState().loadPreview(controller.signal);
+    expect(useGameStore.getState()).toMatchObject({
+      previewStatus: 'idle',
+      previewError: null,
+      error: null,
     });
   });
 });
