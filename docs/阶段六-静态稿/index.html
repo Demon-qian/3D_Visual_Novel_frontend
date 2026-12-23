@@ -437,11 +437,11 @@
   .location-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .location-card-head strong { font-family: var(--vn-font-serif); font-size: 14px; letter-spacing: 0.06em; }
   .location-card-head span { font-family: var(--vn-font-display); font-size: 10px; letter-spacing: 0.1em; color: var(--vn-color-paper-ink-soft); }
-  .location-zones { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 10px; color: var(--vn-color-paper-ink-soft); }
-  .location-zones span { display: inline-flex; align-items: center; gap: 4px; }
-  .location-zones .done { color: var(--vn-color-paper-ink); }
-  .location-zones .done::before { content: "✓"; color: #9c4a27; }
-  .location-zones .todo::before { content: "○"; }
+  .location-progress { margin-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: 0.06em; color: var(--vn-color-paper-ink-soft); }
+  .location-progress .track { flex: 1; height: 2px; background: var(--vn-color-paper-line); position: relative; }
+  .location-progress .track i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--vn-color-accent); }
+  .location-progress b { font-family: var(--vn-font-display); font-weight: 400; font-size: 11px; color: var(--vn-color-paper-ink); letter-spacing: 0.04em; }
+  .location-progress--none { color: var(--vn-color-paper-ink-soft); }
   .gallery-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--vn-color-paper-line); display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 11px; color: var(--vn-color-paper-ink-soft); }
   .gallery-foot kbd {
     font-family: var(--vn-font-display);
@@ -1049,34 +1049,40 @@
           <div class="location-grid">
             <div class="location-card location-card--campus">
               <div class="location-card-head"><strong>校园</strong><span>loc_campus · 已到访</span></div>
-              <div class="location-zones">
-                <span class="done">查看校园公告栏</span>
+              <div class="location-progress">
+                <span>触发区</span>
+                <div class="track"><i style="width:100%"></i></div>
+                <b>1 / 1</b>
               </div>
             </div>
             <div class="location-card">
               <div class="location-card-head"><strong>图书馆</strong><span>loc_library · 已到访</span></div>
-              <div class="location-zones">
-                <span class="done">查看公告栏</span>
+              <div class="location-progress">
+                <span>触发区</span>
+                <div class="track"><i style="width:100%"></i></div>
+                <b>1 / 1</b>
               </div>
             </div>
             <div class="location-card">
               <div class="location-card-head"><strong>旧教学楼</strong><span>loc_old_building · 已到访</span></div>
-              <div class="location-zones">
-                <span class="done">走近黑板</span>
-                <span class="done">检查储物柜</span>
+              <div class="location-progress">
+                <span>触发区</span>
+                <div class="track"><i style="width:100%"></i></div>
+                <b>2 / 2</b>
               </div>
             </div>
             <div class="location-card">
               <div class="location-card-head"><strong>天台</strong><span>loc_rooftop · 已到访</span></div>
-              <div class="location-zones">
-                <span class="done">翻看水箱旁的纸箱</span>
-                <span class="todo">望向围栏缝隙</span>
+              <div class="location-progress">
+                <span>触发区</span>
+                <div class="track"><i style="width:50%"></i></div>
+                <b>1 / 2</b>
               </div>
             </div>
           </div>
 
           <div class="gallery-foot">
-            <span>编号与来源来自真实接口数据（progress），未收集项只显示占位不泄露文案。</span>
+            <span>编号与来源来自真实接口数据（progress），未收集项只显示占位不泄露文案；地点卡只展示触发区完成进度，不列 prompt。</span>
             <span><kbd>Esc</kbd>返回校园 · 刷新图鉴</span>
           </div>
         </div>
@@ -1085,6 +1091,7 @@
         <span><b>4 地点</b> 校园 + 三室内</span>
         <span><b>已收集</b> 高亮纸 + 铜橙编号/印章</span>
         <span><b>未收集</b> 虚线灰纸，不泄露碎片文案</span>
+        <span><b>地点卡</b> 只显示“触发区 x / y”进度数字，不列 prompt</span>
         <span><b>失败态</b> 保留现有错误码/requestId 与重试</span>
       </div>
     </section>
