@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   checkLayoutSupport,
   layoutFingerprint,
+  type Portal,
   type SceneLayout,
   type TriggerZone,
 } from '../three/layout';
@@ -19,20 +20,31 @@ interface RoamingStageProps {
   layoutKey: string;
   busy: boolean;
   onInteract: (triggerId: string) => void;
+  onActivePortalChange?: (portal: Portal | null) => void;
+  onPortalInteract?: (portal: Portal) => void;
   createRenderer?: RendererFactory;
 }
 
-function RoamingStage({ layout, layoutKey, busy, onInteract, createRenderer }: RoamingStageProps) {
+export function RoamingStage({
+  layout,
+  layoutKey,
+  busy,
+  onInteract,
+  onActivePortalChange,
+  onPortalInteract,
+  createRenderer,
+}: RoamingStageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const layoutRef = useRef(layout);
-  const liveRef = useRef({ busy, onInteract });
+  const liveRef = useRef({ busy, onInteract, onActivePortalChange, onPortalInteract });
   const [activeZone, setActiveZone] = useState<TriggerZone | null>(null);
+  const [activePortal, setActivePortal] = useState<Portal | null>(null);
   const [locked, setLocked] = useState(false);
   const [sceneError, setSceneError] = useState<string | null>(null);
 
   useEffect(() => {
     layoutRef.current = layout;
-    liveRef.current = { busy, onInteract };
+    liveRef.current = { busy, onInteract, onActivePortalChange, onPortalInteract };
   });
 
   useEffect(() => {
@@ -73,6 +85,17 @@ function RoamingStage({ layout, layoutKey, busy, onInteract, createRenderer }: R
               liveRef.current.onInteract(triggerId);
             }
           },
+          onActivePortalChange: (portal) => {
+            if (!disposed) {
+              setActivePortal(portal);
+              liveRef.current.onActivePortalChange?.(portal);
+            }
+          },
+          onPortalInteract: (portal) => {
+            if (!disposed) {
+              liveRef.current.onPortalInteract?.(portal);
+            }
+          },
           onLockChange: (isLocked) => {
             if (!disposed) {
               setLocked(isLocked);
@@ -102,7 +125,11 @@ function RoamingStage({ layout, layoutKey, busy, onInteract, createRenderer }: R
       <p className="pointer-events-none absolute left-3 top-3 text-xs text-slate-300">
         WASD 移动 · 鼠标转向 · E 交互
       </p>
-      {locked && activeZone ? (
+      {locked && activePortal ? (
+        <p className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded bg-slate-900/80 px-3 py-1 text-xs font-semibold text-amber-300">
+          按 E 或点击：{activePortal.prompt}
+        </p>
+      ) : locked && activeZone ? (
         <p className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded bg-slate-900/80 px-3 py-1 text-xs font-semibold text-cyan-300">
           按 E 或点击：{activeZone.prompt}
         </p>
@@ -177,6 +204,9 @@ export function RoamingPanel({ createRenderer }: RoamingPanelProps) {
           createRenderer={createRenderer}
           onInteract={(triggerId) => {
             void interactTrigger(triggerId);
+          }}
+          onPortalInteract={(portal) => {
+            void enterLocation(portal.targetLocationId);
           }}
         />
       )}

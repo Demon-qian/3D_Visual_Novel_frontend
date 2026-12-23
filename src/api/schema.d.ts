@@ -112,6 +112,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/locations/{locationId}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 只读获取地点当前布局
+         * @description 阶段六新增：未开局预览校园使用。只读当前布局 DTO，不创建 playthrough、不写 checkpoint、不改变进度。
+         */
+        get: operations["LocationController_getLayout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playthroughs/new": {
         parameters: {
             query?: never;
@@ -350,6 +370,15 @@ export interface components {
             /** @example node_library_done */
             completedNodeId: string;
         };
+        PortalDto: {
+            /** @example portal_campus_library */
+            id: string;
+            bounds: components["schemas"]["BoundsDto"];
+            /** @example 进入图书馆 */
+            prompt: string;
+            /** @example loc_library */
+            targetLocationId: string;
+        };
         SceneLayoutDto: {
             /** @example layout_library_v1 */
             id: string;
@@ -364,6 +393,8 @@ export interface components {
             spawn: components["schemas"]["LayoutSpawnDto"];
             geometry: components["schemas"]["LayoutGeometryDto"];
             triggerZones: components["schemas"]["TriggerZoneDto"][];
+            /** @description 阶段六新增：校园建筑门口/室内出口的门户（旧布局为空数组） */
+            portals: components["schemas"]["PortalDto"][];
         };
         NodeViewDto: {
             /** @example node_library_01 */
@@ -765,6 +796,64 @@ export interface operations {
             };
             /** @description 未认证（UNAUTHENTICATED） */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 数据完整性错误（DATA_INTEGRITY_ERROR） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LocationController_getLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 地点业务 ID */
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneLayoutDto"];
+                };
+            };
+            /** @description 参数校验失败（VALIDATION_FAILED） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 未认证（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 地点不存在（LOCATION_NOT_FOUND） */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

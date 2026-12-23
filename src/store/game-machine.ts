@@ -4,8 +4,21 @@ import type {
   PlaythroughState,
 } from '../api/playthrough';
 import type { PlaythroughProgress } from '../api/progress';
+import type { SceneLayout } from '../three/layout';
 
 export type GameMode = 'lobby' | 'roaming' | 'dialogue' | 'ending';
+
+/**
+ * 阶段六：未开局（无 active 存档）时的只读预览校园子态（方案 A）。
+ * 预览只读取当前布局，不创建 playthrough、不写 checkpoint、不调用写接口；
+ * ended 存档按无 active 处理，同样进入只读预览。
+ */
+export interface PreviewState {
+  locationId: string;
+  layout: SceneLayout;
+}
+
+export type PreviewStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface GameError {
   code: string;
@@ -37,6 +50,9 @@ export interface GameState {
   progress: PlaythroughProgress | null;
   progressStatus: ProgressStatus;
   progressError: GameError | null;
+  preview: PreviewState | null;
+  previewStatus: PreviewStatus;
+  previewError: GameError | null;
 }
 
 export type GameEvent =
@@ -55,6 +71,9 @@ export type GameEvent =
   | { type: 'PROGRESS_LOADING' }
   | { type: 'PROGRESS_LOADED'; progress: PlaythroughProgress }
   | { type: 'PROGRESS_FAILED'; error: GameError }
+  | { type: 'PREVIEW_LOADING' }
+  | { type: 'PREVIEW_LOADED'; preview: PreviewState }
+  | { type: 'PREVIEW_FAILED'; error: GameError }
   | { type: 'NOTICE_DISMISSED' };
 
 export const initialGameState: GameState = {
@@ -68,7 +87,21 @@ export const initialGameState: GameState = {
   progress: null,
   progressStatus: 'idle',
   progressError: null,
+  preview: null,
+  previewStatus: 'idle',
+  previewError: null,
 };
+
+/** 当前是否处于只读预览校园（未开局或 ending 存档），此状态不得调用任何写接口。 */
+export function isPreviewActive(state: Pick<GameState, 'session' | 'playthrough' | 'preview'>): boolean {
+  if (state.session?.authenticated !== true) {
+    return false;
+  }
+  if (state.playthrough?.status === 'active') {
+    return false;
+  }
+  return state.preview !== null;
+}
 
 export function completedNoticeOf(
   playthrough: PlaythroughState | null,
@@ -137,6 +170,10 @@ export function reduceGameState(state: GameState, event: GameEvent): GameState {
         pendingChoice: null,
         error: null,
         loading: false,
+        // 开始新游戏/进入正常漫游后自然退出只读预览子态
+        preview: event.playthrough.status === 'active' ? null : state.preview,
+        previewStatus: event.playthrough.status === 'active' ? 'idle' : state.previewStatus,
+        previewError: null,
       };
     }
     case 'SESSION_CLEARED':
@@ -168,6 +205,17 @@ export function reduceGameState(state: GameState, event: GameEvent): GameState {
         progressStatus: 'error',
         progressError: event.error,
       };
+    case 'PREVIEW_LOADING':
+      return { ...state, previewStatus: 'loading', previewError: null };
+    case 'PREVIEW_LOADED':
+      return {
+        ...state,
+        preview: event.preview,
+        previewStatus: 'ready',
+        previewError: null,
+      };
+    case 'PREVIEW_FAILED':
+      return { ...state, previewStatus: 'error', previewError: event.error };
     case 'NOTICE_DISMISSED':
       return {
         ...state,

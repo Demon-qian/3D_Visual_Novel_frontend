@@ -17,6 +17,10 @@ vi.mock('../api/progress', () => ({
   fetchProgress: vi.fn(),
 }));
 
+vi.mock('../api/locations', () => ({
+  fetchLocationLayout: vi.fn(),
+}));
+
 vi.mock('../api/playthrough', () => ({
   createPlaythrough: vi.fn(),
   enterLocation: vi.fn(),
@@ -27,6 +31,8 @@ vi.mock('../api/playthrough', () => ({
 
 import { login as loginApi, logout as logoutApi } from '../api/auth';
 import { fetchProgress, type PlaythroughProgress } from '../api/progress';
+import { fetchLocationLayout } from '../api/locations';
+import type { SceneLayout } from '../three/layout';
 import { bootstrapSession } from '../api/session-bootstrap';
 import {
   createPlaythrough,
@@ -58,7 +64,7 @@ function makePlaythrough(
       compatibleFromVersion: 1,
       spawn: { x: 0, y: 0, z: 0, yaw: 0 },
       geometry: { buildings: [], colliders: [] },
-      triggerZones: [],
+      triggerZones: [], portals: [],
     },
     currentNodeId: null,
     endingNodeId: null,
@@ -506,6 +512,138 @@ describe('useGameStore', () => {
       loading: false,
       session: null,
       mode: 'lobby',
+    });
+  });
+});
+
+function previewLayout(): SceneLayout {
+  return {
+    id: 'layout_campus_v1',
+    locationId: 'loc_campus',
+    layoutVersion: 1,
+    schemaVersion: 1,
+    compatibleFromVersion: 1,
+    spawn: { x: 0, y: 0, z: 0, yaw: Math.PI },
+    geometry: { buildings: [], colliders: [] },
+    triggerZones: [
+      {
+        id: 'zone_campus_notice',
+        bounds: { minX: 3, minY: 0, minZ: 4, maxX: 9, maxY: 2, maxZ: 7 },
+        prompt: '查看校园公告栏',
+        entryNodeId: 'node_campus_notice_01',
+        completedNodeId: 'node_campus_notice_done',
+      },
+    ],
+    portals: [
+      {
+        id: 'portal_campus_library',
+        bounds: { minX: -15, minY: 0, minZ: 8.4, maxX: -11, maxY: 2.2, maxZ: 10 },
+        prompt: '进入图书馆',
+        targetLocationId: 'loc_library',
+      },
+    ],
+  };
+}
+
+describe('useGameStore preview sub-state (stage six)', () => {
+  it('loads the read-only campus layout when there is no active playthrough', async () => {
+    useGameStore.setState({ session, playthrough: null });
+    vi.mocked(fetchLocationLayout).mockResolvedValue(previewLayout());
+
+    await useGameStore.getState().loadPreview();
+
+    expect(fetchLocationLayout).toHaveBeenCalledWith('loc_campus');
+    expect(useGameStore.getState()).toMatchObject({
+      preview: { locationId: 'loc_campus' },
+      previewStatus: 'ready',
+      previewError: null,
+    });
+    expect(useGameStore.getState().preview?.layout.id).toBe('layout_campus_v1');
+  });
+
+  it('treats an ended playthrough as no active save and loads the preview', async () => {
+    useGameStore.setState({
+      session,
+      playthrough: makePlaythrough({
+        status: 'ended',
+        endingNodeId: 'ending_library_true',
+        endingType: 'true',
+      }),
+      mode: 'ending',
+    });
+    vi.mocked(fetchLocationLayout).mockResolvedValue(previewLayout());
+
+    await useGameStore.getState().loadPreview();
+
+    expect(fetchLocationLayout).toHaveBeenCalledTimes(1);
+    expect(useGameStore.getState().previewStatus).toBe('ready');
+  });
+
+  it('does not fetch the preview when an active playthrough exists', async () => {
+    useGameStore.setState({ session, playthrough: makePlaythrough() });
+
+    await useGameStore.getState().loadPreview();
+
+    expect(fetchLocationLayout).not.toHaveBeenCalled();
+    expect(useGameStore.getState().preview).toBeNull();
+  });
+
+  it('blocks write actions in preview mode and never calls write APIs', async () => {
+    useGameStore.setState({
+      session,
+      playthrough: null,
+      preview: { locationId: 'loc_campus', layout: previewLayout() },
+      previewStatus: 'ready',
+    });
+
+    await useGameStore.getState().enterLocation('loc_library');
+    await useGameStore.getState().interactTrigger('zone_campus_notice');
+    await useGameStore.getState().submitChoice('node_campus_notice_01', 'choice_campus_notice_01_ok');
+
+    expect(enterLocationApi).not.toHaveBeenCalled();
+    expect(interactTriggerApi).not.toHaveBeenCalled();
+    expect(submitChoiceApi).not.toHaveBeenCalled();
+    expect(useGameStore.getState().error?.code).toBe('INVALID_STATE');
+  });
+
+  it('clears the preview sub-state once a new game starts', async () => {
+    useGameStore.setState({
+      session,
+      playthrough: null,
+      preview: { locationId: 'loc_campus', layout: previewLayout() },
+      previewStatus: 'ready',
+    });
+    const created = makePlaythrough({
+      location: { id: 'loc_campus', name: '校园', description: null },
+    });
+    vi.mocked(createPlaythrough).mockResolvedValue(created);
+
+    await useGameStore.getState().startNew();
+
+    expect(useGameStore.getState()).toMatchObject({
+      mode: 'roaming',
+      playthrough: created,
+      preview: null,
+      previewStatus: 'idle',
+    });
+  });
+
+  it('records a preview load failure without clobbering the main error', async () => {
+    useGameStore.setState({ session, playthrough: null });
+    vi.mocked(fetchLocationLayout).mockRejectedValue(
+      new ApiError(404, { code: 'LOCATION_NOT_FOUND', message: '地点不存在' }),
+    );
+
+    await useGameStore.getState().loadPreview();
+
+    expect(useGameStore.getState()).toMatchObject({
+      previewStatus: 'error',
+      preview: null,
+      error: null,
+    });
+    expect(useGameStore.getState().previewError).toMatchObject({
+      code: 'LOCATION_NOT_FOUND',
+      status: 404,
     });
   });
 });

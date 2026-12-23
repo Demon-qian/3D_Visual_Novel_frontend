@@ -53,7 +53,7 @@ npm run api:check
 
 实施计划与验收清单见 `plans/阶段一-工程底座与契约基线.md` 与 `plans/阶段二-3D可漫游.md`。
 
-阶段六（3D 校园 + 地图 + GLB 美术渐进升级 + UI 改版）已定决策见 `docs/阶段六-校园与美术升级已定决策.md`，待实施方案见 `plans/阶段六-校园地图与美术升级方案.md`（均尚未实施）。阶段六第 0 步静态稿预览已产出：`docs/阶段六-静态稿/index.html`（离线单文件，含 Token/登录/图鉴/对话/菜单/漫游 HUD，不改现有组件、不进构建），说明见 `docs/阶段六-静态稿说明.md`，**待确认**。
+阶段六（3D 校园 + 地图 + GLB 美术渐进升级 + UI 改版）已定决策见 `docs/阶段六-校园与美术升级已定决策.md`，实施方案见 `plans/阶段六-校园地图与美术升级方案.md`。第 0 步静态稿已确认通过（`docs/阶段六-静态稿/index.html` 保留为设计归档，说明见 `docs/阶段六-静态稿说明.md`）；第 1 步基础层已落地（2026-12-23）：设计 token 落到 `src/styles.css`（完整 `--vn-*` 变量）、`three/portal.ts` 纯函数、`isSceneLayout`/`isPortal` 守卫、`fetchLocationLayout`、`preview` 只读预览子态（无 active 存档或 ended 时加载校园布局，写操作被守卫拦截，开始新游戏后自动退出预览）、控制器门户检测与 E 分发（门户优先于触发区）、漫游面板门户提示；前端 `verify` 15 files / 144 tests、build 无告警（`PreviewRoamingStage` 独立懒加载 chunk）。后续按顺序：UI 风格替换 → 小地图/M 地图/右上菜单 → 音频管理器 → 程序化细节/Canvas 纹理（GLB 可选增量）。
 
 ## 阶段五联调狗粮（2026-12-21）
 

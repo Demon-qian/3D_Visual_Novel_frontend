@@ -5,6 +5,8 @@ import {
   collectSolids,
   EYE_HEIGHT,
   PLAYER_RADIUS,
+  collectPortals,
+  type Portal,
   type SceneLayout,
   type Solid,
   type TriggerZone,
@@ -16,6 +18,7 @@ import {
   createMoveInput,
   type MoveInput,
 } from './movement';
+import { findActivePortal } from './portal';
 import { buildScene, type BuiltScene } from './scene';
 import { findActiveZone } from './trigger';
 
@@ -35,6 +38,9 @@ export interface RoamingHandlers {
   isPaused: () => boolean;
   onActiveZoneChange: (zone: TriggerZone | null) => void;
   onInteract: (triggerId: string) => void;
+  /** 阶段六：门户提示与交互（可选，旧调用方不传时行为不变）。 */
+  onActivePortalChange?: (portal: Portal | null) => void;
+  onPortalInteract?: (portal: Portal) => void;
   onLockChange?: (locked: boolean) => void;
   onError?: (message: string) => void;
 }
@@ -92,11 +98,13 @@ export class RoamingController {
   private readonly renderer: RendererLike;
   private readonly solids: readonly Solid[];
   private readonly zones: readonly TriggerZone[];
+  private readonly portals: readonly Portal[];
   private readonly input: MoveInput = createMoveInput();
   private readonly requestFrame: (callback: (time: number) => void) => number;
   private readonly cancelFrame: (handle: number) => void;
   private readonly player: { x: number; y: number; z: number; yaw: number; pitch: number };
   private activeZone: TriggerZone | null = null;
+  private activePortal: Portal | null = null;
   private locked = false;
   private disposed = false;
   private frameHandle: number | null = null;
@@ -123,6 +131,7 @@ export class RoamingController {
     this.camera.rotation.order = 'YXZ';
     this.solids = collectSolids(options.layout);
     this.zones = options.layout.triggerZones;
+    this.portals = collectPortals(options.layout);
     const spawn = options.layout.spawn;
     this.player = { x: spawn.x, y: spawn.y, z: spawn.z, yaw: spawn.yaw, pitch: 0 };
     this.requestFrame =
@@ -164,6 +173,10 @@ export class RoamingController {
 
   getActiveZone(): TriggerZone | null {
     return this.activeZone;
+  }
+
+  getActivePortal(): Portal | null {
+    return this.activePortal;
   }
 
   isPointerLocked(): boolean {
@@ -223,6 +236,7 @@ export class RoamingController {
       }
     }
     this.updateActiveZone();
+    this.updateActivePortal();
     this.syncCamera();
     this.renderer.render(this.builtScene.scene, this.camera);
     this.scheduleFrame();
@@ -249,6 +263,15 @@ export class RoamingController {
     this.handlers.onActiveZoneChange(zone);
   }
 
+  private updateActivePortal(): void {
+    const portal = findActivePortal(this.portals, this.player);
+    if ((portal?.id ?? null) === (this.activePortal?.id ?? null)) {
+      return;
+    }
+    this.activePortal = portal;
+    this.handlers.onActivePortalChange?.(portal);
+  }
+
   private clearInput(): void {
     this.input.forward = false;
     this.input.backward = false;
@@ -259,6 +282,12 @@ export class RoamingController {
   private tryInteract(): boolean {
     if (this.disposed || !this.locked || this.handlers.isPaused()) {
       return false;
+    }
+    // 阶段六：门户优先于触发区（两者重叠时由控制器排序，见方案 2.1）
+    const portal = this.activePortal;
+    if (portal) {
+      this.handlers.onPortalInteract?.(portal);
+      return true;
     }
     const zone = this.activeZone;
     if (!zone) {

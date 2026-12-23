@@ -16,6 +16,12 @@ const RoamingPanel = lazy(() =>
   })),
 );
 
+const PreviewRoamingStage = lazy(() =>
+  import('./components/PreviewRoamingStage').then((module) => ({
+    default: module.PreviewRoamingStage,
+  })),
+);
+
 const STATUS_LABEL: Record<BackendStatus, string> = {
   idle: '尚未检查',
   checking: '检查中…',
@@ -52,13 +58,27 @@ export default function App() {
   const error = useGameStore((state) => state.error);
   const loading = useGameStore((state) => state.loading);
   const bootstrap = useGameStore((state) => state.bootstrap);
+  const loadPreview = useGameStore((state) => state.loadPreview);
+  const preview = useGameStore((state) => state.preview);
+  const previewStatus = useGameStore((state) => state.previewStatus);
+  const previewError = useGameStore((state) => state.previewError);
   const healthController = useRef<AbortController | null>(null);
+  const needsPreview =
+    session?.authenticated === true &&
+    mode === 'lobby' &&
+    (playthrough === null || playthrough.status === 'ended');
 
   useEffect(() => {
     const controller = new AbortController();
     void bootstrap(controller.signal);
     return () => controller.abort();
   }, [bootstrap]);
+
+  useEffect(() => {
+    if (needsPreview) {
+      void loadPreview();
+    }
+  }, [needsPreview, loadPreview]);
 
   useEffect(
     () => () => {
@@ -115,7 +135,46 @@ export default function App() {
         {!session?.authenticated ? (
           <AuthPanel />
         ) : mode === 'lobby' ? (
-          <LobbyPanel />
+          <>
+            {previewStatus === 'ready' && preview ? (
+              <Suspense
+                fallback={
+                  <p role="status" className="mt-6 text-xs text-slate-400">
+                    正在加载 3D 场景…
+                  </p>
+                }
+              >
+                <PreviewRoamingStage
+                  layout={preview.layout}
+                  locationId={preview.locationId}
+                  locationName="校园"
+                />
+              </Suspense>
+            ) : previewStatus === 'error' && previewError ? (
+              <section
+                aria-label="校园预览"
+                className="mt-6 rounded-lg border border-rose-800 p-4 text-xs text-rose-200"
+              >
+                <p role="alert">
+                  校园预览加载失败：{previewError.message}（{previewError.code}）
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void loadPreview();
+                  }}
+                  className="mt-2 rounded bg-rose-700 px-3 py-1.5 text-xs font-semibold text-slate-50"
+                >
+                  重新加载预览
+                </button>
+              </section>
+            ) : needsPreview ? (
+              <p role="status" className="mt-6 text-xs text-slate-400">
+                正在加载校园预览…
+              </p>
+            ) : null}
+            <LobbyPanel />
+          </>
         ) : mode === 'roaming' ? (
           <Suspense
             fallback={

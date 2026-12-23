@@ -1,5 +1,74 @@
 @import "tailwindcss";
 
+/* 阶段六设计 Token：与 docs/阶段六-静态稿/index.html 的 :root 同源（单文件离线归档为准）。 */
+:root {
+  /* 墨色 / 深底 */
+  --vn-color-ink-950: #0a0b0d;
+  --vn-color-ink-900: #101215;
+  --vn-color-ink-800: #171a1e;
+  --vn-color-ink-700: #23272c;
+  --vn-color-ink-600: #32373d;
+  /* 米纸 / 旧纸张 */
+  --vn-color-paper-50: #f4eee0;
+  --vn-color-paper-100: #ebe2ce;
+  --vn-color-paper-200: #ddd0b4;
+  --vn-color-paper-300: #c9b995;
+  --vn-color-paper-ink: #26211a;
+  --vn-color-paper-ink-soft: #5b5243;
+  --vn-color-paper-line: rgba(38, 33, 26, 0.16);
+  /* 深底上的文字 */
+  --vn-color-text-strong: #f1e9d8;
+  --vn-color-text: #d9d1c0;
+  --vn-color-text-muted: #8f8878;
+  --vn-color-line: rgba(241, 233, 216, 0.14);
+  --vn-color-line-strong: rgba(241, 233, 216, 0.28);
+  /* 强调色与状态 */
+  --vn-color-accent: #c2653c;
+  --vn-color-accent-strong: #d8794c;
+  --vn-color-accent-soft: rgba(194, 101, 60, 0.16);
+  --vn-color-accent-ink: #1a0f0a;
+  --vn-color-danger: #c05a50;
+  --vn-color-danger-soft: rgba(192, 90, 80, 0.14);
+  --vn-color-shadow: rgba(0, 0, 0, 0.45);
+
+  /* 字体（本地系统字体栈，不加载外部字体） */
+  --vn-font-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, serif;
+  --vn-font-display: "Didot", "Bodoni MT", "Playfair Display", "Times New Roman", "Songti SC", serif;
+  --vn-font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif;
+
+  /* 字号 */
+  --vn-text-xs: 11px;
+  --vn-text-sm: 13px;
+  --vn-text-base: 15px;
+  --vn-text-lg: 18px;
+  --vn-text-xl: 24px;
+  --vn-text-2xl: 34px;
+  --vn-text-3xl: 48px;
+  --vn-text-display: 72px;
+
+  /* 间距（4 的倍数） */
+  --vn-space-1: 4px;
+  --vn-space-2: 8px;
+  --vn-space-3: 12px;
+  --vn-space-4: 16px;
+  --vn-space-5: 24px;
+  --vn-space-6: 32px;
+  --vn-space-7: 48px;
+  --vn-space-8: 64px;
+  --vn-space-9: 96px;
+
+  /* 形状 */
+  --vn-radius-archive: 2px;
+  --vn-radius-hud: 999px;
+  --vn-cut: 12px;
+
+  /* 动效：短、无弹跳 */
+  --vn-motion-fast: 120ms;
+  --vn-motion-base: 180ms;
+  --vn-motion-slow: 240ms;
+  --vn-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
 body {
   margin: 0;
   background-color: #020617;

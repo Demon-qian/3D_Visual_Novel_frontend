@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { PLAYER_RADIUS, type SceneLayout, type TriggerZone } from '../three/layout';
+import {
+  PLAYER_RADIUS,
+  type Portal,
+  type SceneLayout,
+  type TriggerZone,
+} from '../three/layout';
 import {
   RoamingController,
   type RendererLike,
@@ -82,6 +87,8 @@ interface Harness {
   handlers: RoamingHandlers;
   onActiveZoneChange: Mock<(zone: TriggerZone | null) => void>;
   onInteract: Mock<(triggerId: string) => void>;
+  onActivePortalChange: Mock<(portal: Portal | null) => void>;
+  onPortalInteract: Mock<(portal: Portal) => void>;
   onLockChange: Mock<(locked: boolean) => void>;
   onError: Mock<(message: string) => void>;
   controller: RoamingController;
@@ -101,12 +108,16 @@ function createHarness(layout: SceneLayout = makeLayout()): Harness {
   let paused = false;
   const onActiveZoneChange = vi.fn<(zone: TriggerZone | null) => void>();
   const onInteract = vi.fn<(triggerId: string) => void>();
+  const onActivePortalChange = vi.fn<(portal: Portal | null) => void>();
+  const onPortalInteract = vi.fn<(portal: Portal) => void>();
   const onLockChange = vi.fn<(locked: boolean) => void>();
   const onError = vi.fn<(message: string) => void>();
   const handlers: RoamingHandlers = {
     isPaused: () => paused,
     onActiveZoneChange,
     onInteract,
+    onActivePortalChange,
+    onPortalInteract,
     onLockChange,
     onError,
   };
@@ -127,6 +138,8 @@ function createHarness(layout: SceneLayout = makeLayout()): Harness {
     handlers,
     onActiveZoneChange,
     onInteract,
+    onActivePortalChange,
+    onPortalInteract,
     onLockChange,
     onError,
     controller,
@@ -439,5 +452,45 @@ describe('roaming controller triggers', () => {
     canvas.dispatchEvent(new MouseEvent('click'));
 
     expect(onError).toHaveBeenCalledWith('当前浏览器不支持鼠标锁定，无法漫游');
+  });
+});
+
+describe('roaming controller portals', () => {
+  it('reports the active portal and prefers it over a trigger zone on E', () => {
+    const layout = makeLayout({
+      portals: [
+        {
+          id: 'portal_test_exit',
+          bounds: { minX: -1, minY: 0, minZ: -1, maxX: 1, maxY: 2, maxZ: 1 },
+          prompt: '离开测试地点',
+          targetLocationId: 'loc_campus',
+        },
+      ],
+    });
+    const { canvas, frames, controller, onInteract, onActivePortalChange, onPortalInteract } =
+      createHarness(layout);
+    setPointerLockElement(canvas);
+    frames.run(1000);
+
+    expect(onActivePortalChange).toHaveBeenCalledTimes(1);
+    expect(controller.getActivePortal()?.id).toBe('portal_test_exit');
+    expect(controller.getActiveZone()?.id).toBe('zone_test');
+
+    pressKey('keydown', 'KeyE');
+
+    expect(onPortalInteract).toHaveBeenCalledTimes(1);
+    expect(onPortalInteract.mock.calls[0]?.[0].targetLocationId).toBe('loc_campus');
+    expect(onInteract).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the trigger zone when not inside a portal', () => {
+    const { canvas, frames, onInteract, onPortalInteract } = createHarness();
+    setPointerLockElement(canvas);
+    frames.run(1000);
+
+    pressKey('keydown', 'KeyE');
+
+    expect(onPortalInteract).not.toHaveBeenCalled();
+    expect(onInteract).toHaveBeenCalledWith('zone_test');
   });
 });

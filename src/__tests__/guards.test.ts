@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   isCurrentPlaythroughResponse,
   isPlaythroughState,
+  isPortal,
+  isSceneLayout,
 } from '../api/guards';
 
 function validPlaythrough(): Record<string, unknown> {
@@ -41,7 +43,7 @@ function validPlaythrough(): Record<string, unknown> {
           entryNodeId: 'node_library_01',
           completedNodeId: 'node_library_done',
         },
-      ],
+      ], portals: [],
     },
     currentNodeId: null,
     endingNodeId: null,
@@ -190,5 +192,41 @@ describe('playthrough state guard', () => {
     expect(isPlaythroughState(missingBounds)).toBe(false);
     expect(isPlaythroughState(missingPrompt)).toBe(false);
     expect(isPlaythroughState(badBounds)).toBe(false);
+  });
+});
+
+describe('layout and portal guards', () => {
+  it('accepts a layout with a valid portals array and rejects missing or malformed portals', () => {
+    const layout = layoutOf(validPlaythrough());
+    expect(isSceneLayout(layout)).toBe(true);
+
+    const withPortal = {
+      ...layout,
+      portals: [
+        {
+          id: 'portal_campus_library',
+          bounds: { minX: -2, minY: 0, minZ: -10, maxX: 2, maxY: 2.2, maxZ: -8 },
+          prompt: '进入图书馆',
+          targetLocationId: 'loc_library',
+        },
+      ],
+    };
+    expect(isSceneLayout(withPortal)).toBe(true);
+    expect(isSceneLayout({ ...layout, portals: undefined })).toBe(false);
+    expect(
+      isSceneLayout({
+        ...layout,
+        portals: [{ id: 'p', prompt: 'x', targetLocationId: 'loc_library' }],
+      }),
+    ).toBe(false);
+    expect(
+      isPortal({
+        id: 'p',
+        bounds: { minX: 0, minY: 0, minZ: 0, maxX: 1, maxY: 1, maxZ: 1 },
+        prompt: '进入',
+        targetLocationId: 'loc_library',
+      }),
+    ).toBe(true);
+    expect(isPortal({ id: 'p', prompt: '进入' })).toBe(false);
   });
 });

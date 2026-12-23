@@ -18,6 +18,7 @@ export function makeLayout(overrides: Partial<SceneLayout> = {}): SceneLayout {
         completedNodeId: 'node_done',
       },
     ],
+    portals: [],
     ...overrides,
   };
 }

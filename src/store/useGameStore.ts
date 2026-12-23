@@ -9,6 +9,7 @@ import {
   submitChoice as submitChoiceApi,
 } from '../api/playthrough';
 import { fetchProgress } from '../api/progress';
+import { fetchLocationLayout } from '../api/locations';
 import { bootstrapSession } from '../api/session-bootstrap';
 import {
   initialGameState,
@@ -25,6 +26,7 @@ export interface GameStore extends GameState {
   logout: () => Promise<void>;
   refreshCurrent: () => Promise<void>;
   loadProgress: () => Promise<void>;
+  loadPreview: () => Promise<void>;
   startNew: () => Promise<void>;
   enterLocation: (locationId: string) => Promise<void>;
   interactTrigger: (triggerId: string) => Promise<void>;
@@ -71,6 +73,8 @@ function noPlaythroughError(): ApiError {
     message: '当前没有进行中的游戏',
   });
 }
+
+export const PREVIEW_LOCATION_ID = 'loc_campus';
 
 export const useGameStore = create<GameStore>((set, get) => {
   const dispatch = (event: GameEvent): void => {
@@ -206,6 +210,35 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
     },
 
+    /**
+     * 阶段六：未开局（无 active 存档，含 ended）时只读预加载校园当前布局。
+     * 只调用只读 GET /api/locations/:locationId/layout，不创建 playthrough、不写 checkpoint。
+     */
+    loadPreview: async (): Promise<void> => {
+      const { session, playthrough, previewStatus } = get();
+      if (!session?.authenticated || playthrough?.status === 'active') {
+        return;
+      }
+      if (previewStatus === 'loading' || previewStatus === 'ready') {
+        return;
+      }
+      dispatch({ type: 'PREVIEW_LOADING' });
+      try {
+        const layout = await fetchLocationLayout(PREVIEW_LOCATION_ID);
+        dispatch({
+          type: 'PREVIEW_LOADED',
+          preview: { locationId: PREVIEW_LOCATION_ID, layout },
+        });
+      } catch (error) {
+        const gameError = toGameError(error);
+        if (gameError.status === 401) {
+          dispatch({ type: 'SESSION_CLEARED' });
+          return;
+        }
+        dispatch({ type: 'PREVIEW_FAILED', error: gameError });
+      }
+    },
+
     startNew: async (): Promise<void> => {
       dispatch({ type: 'LOADING', loading: true });
       try {
@@ -222,7 +255,8 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     enterLocation: async (locationId): Promise<void> => {
       const playthrough = get().playthrough;
-      if (!playthrough) {
+      // 只读预览态（未开局或 ended）禁止写接口；开始新游戏后 preview 自动清除
+      if (!playthrough || get().preview !== null || playthrough.status !== 'active') {
         fail(noPlaythroughError());
         return;
       }
@@ -245,7 +279,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     interactTrigger: async (triggerId): Promise<void> => {
       const playthrough = get().playthrough;
-      if (!playthrough) {
+      if (!playthrough || get().preview !== null || playthrough.status !== 'active') {
         fail(noPlaythroughError());
         return;
       }
@@ -267,7 +301,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     submitChoice: async (nodeId, choiceId): Promise<void> => {
       const playthrough = get().playthrough;
-      if (!playthrough) {
+      if (!playthrough || get().preview !== null || playthrough.status !== 'active') {
         fail(noPlaythroughError());
         return;
       }

@@ -1,7 +1,9 @@
 import type { components } from './schema';
 import { request } from './client';
+import { isSceneLayout } from './guards';
 
 export type LocationSummary = components['schemas']['LocationDto'];
+export type LocationLayout = components['schemas']['SceneLayoutDto'];
 
 export function isLocationList(value: unknown): value is LocationSummary[] {
   return (
@@ -26,4 +28,19 @@ export function fetchLocations(signal?: AbortSignal): Promise<LocationSummary[]>
     signal,
     guard: isLocationList,
   });
+}
+
+/** 阶段六：未开局预览校园的只读当前布局；不创建 playthrough、不写 checkpoint。 */
+export function fetchLocationLayout(
+  locationId: string,
+  signal?: AbortSignal,
+): Promise<LocationLayout> {
+  return request<LocationLayout>(
+    `/locations/${encodeURIComponent(locationId)}/layout`,
+    {
+      method: 'GET',
+      signal,
+      guard: isSceneLayout,
+    },
+  );
 }

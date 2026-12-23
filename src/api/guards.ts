@@ -1,4 +1,7 @@
+import type { components } from './schema';
 import type { SessionResponse } from './auth';
+
+type SceneLayoutDto = components['schemas']['SceneLayoutDto'];
 import type {
   CurrentPlaythroughResponse,
   PlaythroughState,
@@ -64,11 +67,21 @@ function isTriggerZone(value: unknown): boolean {
   );
 }
 
+export function isPortal(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    isBounds(value.bounds) &&
+    typeof value.prompt === 'string' &&
+    typeof value.targetLocationId === 'string'
+  );
+}
+
 /**
  * 漫游层在 render 期直接读取布局几何；布局结构不合法必须在 guard 阶段转换成
  * INVALID_RESPONSE 错误，而不是让渲染崩溃。
  */
-function isSceneLayout(value: unknown): boolean {
+export function isSceneLayout(value: unknown): value is SceneLayoutDto {
   if (!isRecord(value)) {
     return false;
   }
@@ -86,7 +99,9 @@ function isSceneLayout(value: unknown): boolean {
     Array.isArray(geometry.colliders) &&
     geometry.colliders.every(isLayoutBox) &&
     Array.isArray(value.triggerZones) &&
-    value.triggerZones.every(isTriggerZone)
+    value.triggerZones.every(isTriggerZone) &&
+    Array.isArray(value.portals) &&
+    value.portals.every(isPortal)
   );
 }
 

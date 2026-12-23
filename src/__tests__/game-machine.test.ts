@@ -30,7 +30,7 @@ function makePlaythrough(
       compatibleFromVersion: 1,
       spawn: { x: 0, y: 0, z: 0, yaw: 0 },
       geometry: { buildings: [], colliders: [] },
-      triggerZones: [],
+      triggerZones: [], portals: [],
     },
     currentNodeId: null,
     endingNodeId: null,

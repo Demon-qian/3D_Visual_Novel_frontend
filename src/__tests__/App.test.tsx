@@ -6,11 +6,17 @@ import {
   bootstrapSession,
   type SessionBootstrapResult,
 } from '../api/session-bootstrap';
+import { fetchLocationLayout } from '../api/locations';
 import { useAppStore } from '../store/useAppStore';
 import { useGameStore } from '../store/useGameStore';
 
 vi.mock('../api/session-bootstrap', () => ({
   bootstrapSession: vi.fn(),
+}));
+
+vi.mock('../api/locations', () => ({
+  fetchLocationLayout: vi.fn(),
+  fetchLocations: vi.fn(),
 }));
 
 const bootstrapMock = vi.mocked(bootstrapSession);
@@ -41,7 +47,7 @@ const authenticated: SessionBootstrapResult = {
         compatibleFromVersion: 1,
         spawn: { x: 0, y: 0, z: 0, yaw: 0 },
         geometry: { buildings: [], colliders: [] },
-        triggerZones: [],
+        triggerZones: [], portals: [],
       },
       currentNodeId: 'node_library_01',
       endingNodeId: null,
@@ -120,5 +126,57 @@ describe('App', () => {
       '/api/health',
       expect.objectContaining({ method: 'GET' }),
     );
+  });
+});
+
+describe('App stage six preview', () => {
+  it('loads the read-only campus layout and shows preview mode when authenticated without an active save', async () => {
+    const authenticatedNoSave: SessionBootstrapResult = {
+      session: {
+        authenticated: true,
+        user: { id: '1', username: 'demo_player', displayName: '演示玩家' },
+        csrfCookieName: 'vn_csrf',
+      },
+      currentPlaythrough: { hasActivePlaythrough: false, playthrough: null },
+    };
+    bootstrapMock.mockResolvedValue(authenticatedNoSave);
+    vi.mocked(fetchLocationLayout).mockResolvedValue({
+      id: 'layout_campus_v1',
+      locationId: 'loc_campus',
+      layoutVersion: 1,
+      schemaVersion: 1,
+      compatibleFromVersion: 1,
+      spawn: { x: 0, y: 0, z: 0, yaw: Math.PI },
+      geometry: { buildings: [], colliders: [] },
+      triggerZones: [],
+      portals: [],
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText(/预览模式 · 交互已禁用/)).toBeTruthy();
+    expect(fetchLocationLayout).toHaveBeenCalledWith('loc_campus');
+    expect(screen.getByText(/校园 · loc_campus/)).toBeTruthy();
+  });
+
+  it('shows a readable preview load failure with a retry action', async () => {
+    const authenticatedNoSave: SessionBootstrapResult = {
+      session: {
+        authenticated: true,
+        user: { id: '1', username: 'demo_player', displayName: null },
+        csrfCookieName: 'vn_csrf',
+      },
+      currentPlaythrough: { hasActivePlaythrough: false, playthrough: null },
+    };
+    bootstrapMock.mockResolvedValue(authenticatedNoSave);
+    vi.mocked(fetchLocationLayout).mockRejectedValue(
+      new ApiError(404, { code: 'LOCATION_NOT_FOUND', message: '地点不存在' }),
+    );
+
+    render(<App />);
+
+    expect(await screen.findByText(/校园预览加载失败/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '重新加载预览' }));
+    expect(fetchLocationLayout).toHaveBeenCalledTimes(2);
   });
 });

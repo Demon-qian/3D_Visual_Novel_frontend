@@ -9,7 +9,7 @@ import {
   submitChoice,
 } from '../api/playthrough';
 import { bootstrapSession } from '../api/session-bootstrap';
-import { fetchLocations } from '../api/locations';
+import { fetchLocationLayout, fetchLocations } from '../api/locations';
 import { fetchProgress, isPlaythroughProgress } from '../api/progress';
 
 interface MockResponse {
@@ -44,7 +44,7 @@ const validPlaythroughState = {
     compatibleFromVersion: 1,
     spawn: { x: 0, y: 0, z: 0, yaw: 0 },
     geometry: { buildings: [], colliders: [] },
-    triggerZones: [],
+    triggerZones: [], portals: [],
   },
   currentNodeId: null,
   endingNodeId: null,
@@ -348,6 +348,49 @@ describe('runtime response guards', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(createPlaythrough()).rejects.toMatchObject({
+      status: 500,
+      code: 'INVALID_RESPONSE',
+    });
+  });
+});
+
+describe('location layout API wrapper', () => {
+  it('fetches the read-only current layout', async () => {
+    const layout = {
+      id: 'layout_campus_v1',
+      locationId: 'loc_campus',
+      layoutVersion: 1,
+      schemaVersion: 1,
+      compatibleFromVersion: 1,
+      spawn: { x: 0, y: 0, z: 0, yaw: Math.PI },
+      geometry: { buildings: [], colliders: [] },
+      triggerZones: [],
+      portals: [
+        {
+          id: 'portal_campus_library',
+          bounds: { minX: -2, minY: 0, minZ: -10, maxX: 2, maxY: 2.2, maxZ: -8 },
+          prompt: '进入图书馆',
+          targetLocationId: 'loc_library',
+        },
+      ],
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(layout));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchLocationLayout('loc_campus')).resolves.toEqual(layout);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/locations/loc_campus/layout',
+      expect.anything(),
+    );
+  });
+
+  it('rejects malformed layout payloads', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ id: 'layout_campus_v1' }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchLocationLayout('loc_campus')).rejects.toMatchObject({
       status: 500,
       code: 'INVALID_RESPONSE',
     });

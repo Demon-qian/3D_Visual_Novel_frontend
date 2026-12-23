@@ -4,6 +4,7 @@ export type SceneLayout = components['schemas']['SceneLayoutDto'];
 export type LayoutBounds = components['schemas']['BoundsDto'];
 export type LayoutBox = components['schemas']['GeometryBoxDto'];
 export type TriggerZone = components['schemas']['TriggerZoneDto'];
+export type Portal = components['schemas']['PortalDto'];
 
 /** 前端当前只实现布局 schema v1（box 几何）；其他版本必须显式拒绝而不是猜测渲染。 */
 export const SUPPORTED_LAYOUT_SCHEMA_VERSION = 1;
@@ -109,7 +110,28 @@ export function checkLayoutSupport(layout: SceneLayout): string | null {
       return '布局触发区数据非法';
     }
   }
+  if (raw.portals !== undefined) {
+    if (!Array.isArray(raw.portals)) {
+      return '布局缺少有效的 portals 数据';
+    }
+    for (const portal of raw.portals) {
+      if (
+        !isRecord(portal) ||
+        typeof portal.id !== 'string' ||
+        typeof portal.prompt !== 'string' ||
+        typeof portal.targetLocationId !== 'string' ||
+        !isBoundsLike(portal.bounds)
+      ) {
+        return '布局门户数据非法';
+      }
+    }
+  }
   return null;
+}
+
+/** 旧布局行没有 portals 字段，按空数组处理；新布局门户由后端下发。 */
+export function collectPortals(layout: SceneLayout): Portal[] {
+  return Array.isArray(layout.portals) ? layout.portals : [];
 }
 
 function serializeLayout(layout: SceneLayout): string {

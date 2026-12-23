@@ -77,6 +77,7 @@ export function libraryLayout(): SceneLayout {
         completedNodeId: 'node_library_done',
       },
     ],
+    portals: [],
   };
 }
 
@@ -160,6 +161,7 @@ export function oldBuildingLayout(): SceneLayout {
         completedNodeId: 'node_building_lk_done',
       },
     ],
+    portals: [],
   };
 }
 
@@ -253,6 +255,7 @@ export function rooftopLayout(): SceneLayout {
         completedNodeId: 'node_rooftop_fn_done',
       },
     ],
+    portals: [],
   };
 }
 
