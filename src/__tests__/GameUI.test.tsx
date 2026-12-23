@@ -130,7 +130,7 @@ describe('game UI', () => {
     fireEvent.change(screen.getByLabelText('密码'), {
       target: { value: 'secret' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '登录' }));
+    fireEvent.click(screen.getByRole('button', { name: /进入档案/ }));
 
     expect(actions.login).toHaveBeenCalledWith('demo_player', 'secret');
     expect(await screen.findByText('当前模式：大厅')).toBeTruthy();

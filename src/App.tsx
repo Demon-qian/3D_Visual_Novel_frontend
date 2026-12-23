@@ -120,7 +120,7 @@ export default function App() {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-6">
-      <section className="w-full max-w-xl rounded-2xl border border-slate-800 bg-slate-900/70 p-8 shadow-2xl">
+      <section className="w-full max-w-5xl rounded-2xl border border-slate-800 bg-slate-900/70 p-8 shadow-2xl">
         <p className="text-xs font-semibold tracking-[0.3em] text-cyan-400">PROJECT BASELINE</p>
         <h1 className="mt-3 text-3xl font-bold text-slate-50">3D 视觉小说</h1>
         <p className="mt-2 text-sm text-slate-400">工程底座已就绪</p>
