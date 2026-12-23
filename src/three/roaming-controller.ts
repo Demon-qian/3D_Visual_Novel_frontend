@@ -36,11 +36,15 @@ export type RendererFactory = (canvas: HTMLCanvasElement) => RendererLike;
 export interface RoamingHandlers {
   /** 请求进行中（loading / pendingChoice）时暂停移动与触发检测。 */
   isPaused: () => boolean;
+  /** 只读预览态：仍可移动，但禁用门户/触发区交互。默认允许交互。 */
+  isInteractable?: () => boolean;
   onActiveZoneChange: (zone: TriggerZone | null) => void;
   onInteract: (triggerId: string) => void;
   /** 阶段六：门户提示与交互（可选，旧调用方不传时行为不变）。 */
   onActivePortalChange?: (portal: Portal | null) => void;
   onPortalInteract?: (portal: Portal) => void;
+  /** 阶段六：玩家位置/朝向回调（供小地图使用；高频调用，调用方自行节流）。 */
+  onPlayerUpdate?: (state: { x: number; z: number; yaw: number }) => void;
   onLockChange?: (locked: boolean) => void;
   onError?: (message: string) => void;
 }
@@ -159,8 +163,17 @@ export class RoamingController {
       this.resizeObserver.observe(this.canvas);
     }
 
+    this.emitPlayerUpdate();
     this.renderer.render(this.builtScene.scene, this.camera);
     this.scheduleFrame();
+  }
+
+  private emitPlayerUpdate(): void {
+    this.handlers.onPlayerUpdate?.({
+      x: this.player.x,
+      z: this.player.z,
+      yaw: this.player.yaw,
+    });
   }
 
   getPlayerPosition(): { x: number; y: number; z: number } {
@@ -238,6 +251,7 @@ export class RoamingController {
     this.updateActiveZone();
     this.updateActivePortal();
     this.syncCamera();
+    this.emitPlayerUpdate();
     this.renderer.render(this.builtScene.scene, this.camera);
     this.scheduleFrame();
   };
@@ -281,6 +295,9 @@ export class RoamingController {
 
   private tryInteract(): boolean {
     if (this.disposed || !this.locked || this.handlers.isPaused()) {
+      return false;
+    }
+    if (this.handlers.isInteractable?.() === false) {
       return false;
     }
     // 阶段六：门户优先于触发区（两者重叠时由控制器排序，见方案 2.1）

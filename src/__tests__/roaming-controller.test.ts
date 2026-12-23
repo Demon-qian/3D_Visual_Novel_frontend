@@ -494,3 +494,76 @@ describe('roaming controller portals', () => {
     expect(onInteract).toHaveBeenCalledWith('zone_test');
   });
 });
+
+describe('roaming controller preview interaction gate', () => {
+  it('allows movement while interaction is disabled and blocks E', () => {
+    const canvas = createCanvas();
+    const frames = createFrameDriver();
+    const onInteract = vi.fn();
+    const onPortalInteract = vi.fn();
+    const renderer = {
+      setSize: vi.fn<RendererLike['setSize']>(),
+      setPixelRatio: vi.fn<RendererLike['setPixelRatio']>(),
+      render: vi.fn<RendererLike['render']>(),
+      dispose: vi.fn<RendererLike['dispose']>(),
+      forceContextLoss: vi.fn<NonNullable<RendererLike['forceContextLoss']>>(),
+    };
+    const controller = new RoamingController({
+      canvas,
+      layout: makeLayout(),
+      handlers: {
+        isPaused: () => false,
+        isInteractable: () => false,
+        onActiveZoneChange: vi.fn(),
+        onInteract,
+        onPortalInteract,
+      },
+      createRenderer: () => renderer,
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+    controllers.push(controller);
+    setPointerLockElement(canvas);
+
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.4, 5);
+
+    pressKey('keydown', 'KeyE');
+    expect(onInteract).not.toHaveBeenCalled();
+    expect(onPortalInteract).not.toHaveBeenCalled();
+  });
+
+  it('reports player position updates when onPlayerUpdate is provided', () => {
+    const canvas = createCanvas();
+    const frames = createFrameDriver();
+    const onPlayerUpdate = vi.fn();
+    const controller = new RoamingController({
+      canvas,
+      layout: makeLayout(),
+      handlers: {
+        isPaused: () => false,
+        onActiveZoneChange: vi.fn(),
+        onInteract: vi.fn(),
+        onPlayerUpdate,
+      },
+      createRenderer: () => ({
+        setSize: vi.fn(),
+        setPixelRatio: vi.fn(),
+        render: vi.fn(),
+        dispose: vi.fn(),
+      }),
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+    controllers.push(controller);
+
+    expect(onPlayerUpdate).toHaveBeenCalled();
+    const last = onPlayerUpdate.mock.calls.at(-1)?.[0] as
+      | { x: number; z: number; yaw: number }
+      | undefined;
+    expect(last).toMatchObject({ x: 0, z: 0 });
+    expect(typeof last?.yaw).toBe('number');
+  });
+});

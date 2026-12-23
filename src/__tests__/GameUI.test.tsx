@@ -260,7 +260,7 @@ describe('game UI', () => {
     expect(screen.getByText('图鉴加载中…')).toBeTruthy();
   });
 
-  it('shows the roaming stage and lobby actions', async () => {
+  it('shows the roaming stage with light HUD and menu actions', async () => {
     setState({
       session,
       mode: 'roaming',
@@ -271,11 +271,50 @@ describe('game UI', () => {
     expect(await screen.findByTestId('roaming-canvas')).toBeTruthy();
     expect(screen.getByText(/图书馆 · loc_library/)).toBeTruthy();
     expect(screen.getByText('点击画面锁定视角后开始漫游')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '进入地点' }));
-    fireEvent.click(screen.getByRole('button', { name: '返回大厅' }));
+    expect(screen.getByTestId('minimap')).toBeTruthy();
 
-    expect(actions.enterLocation).toHaveBeenCalledWith('loc_library');
-    expect(actions.returnToLobby).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '菜单' }));
+    expect(screen.getByRole('complementary', { name: '右上菜单' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /开始新游戏/ }));
+    fireEvent.click(screen.getByRole('button', { name: '菜单' }));
+    fireEvent.click(screen.getByRole('button', { name: /继续游戏/ }));
+    fireEvent.click(screen.getByRole('button', { name: '菜单' }));
+    fireEvent.click(screen.getByRole('button', { name: /退出登录/ }));
+
+    expect(actions.startNew).toHaveBeenCalledTimes(1);
+    expect(actions.refreshCurrent).toHaveBeenCalledTimes(1);
+    expect(actions.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows preview HUD with continue disabled and start-new available in the menu', async () => {
+    setState({
+      session,
+      mode: 'lobby',
+      playthrough: null,
+      preview: {
+        locationId: 'loc_campus',
+        layout: {
+          id: 'layout_campus_v1',
+          locationId: 'loc_campus',
+          layoutVersion: 1,
+          schemaVersion: 1,
+          compatibleFromVersion: 1,
+          spawn: { x: 0, y: 0, z: 0, yaw: Math.PI },
+          geometry: { buildings: [], colliders: [] },
+          triggerZones: [],
+          portals: [],
+        },
+      },
+      previewStatus: 'ready',
+    });
+    render(<App />);
+
+    expect(await screen.findByTestId('roaming-canvas')).toBeTruthy();
+    expect(screen.getAllByText(/预览模式/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: '菜单' }));
+    expect(screen.getByRole('button', { name: /继续游戏/ }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /开始新游戏/ }));
+    expect(actions.startNew).toHaveBeenCalledTimes(1);
   });
 
   it('disposes roaming controllers on unmount under StrictMode', async () => {

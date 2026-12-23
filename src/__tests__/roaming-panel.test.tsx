@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { RoamingPanel } from '../components/RoamingPanel';
+import { PreviewRoamingStage } from '../components/PreviewRoamingStage';
 import type { PlaythroughState } from '../api/playthrough';
 import type { RendererLike } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
@@ -102,7 +103,7 @@ describe('RoamingPanel lifecycle', () => {
     expect(stage.querySelectorAll('canvas')).toHaveLength(0);
   });
 
-  it('lists other locations and switches with enterLocation', async () => {
+  it('lists other locations in the menu fallback and switches with enterLocation', async () => {
     const enterLocation = vi.fn().mockResolvedValue(undefined);
     useGameStore.setState({ enterLocation });
     vi.stubGlobal(
@@ -120,11 +121,44 @@ describe('RoamingPanel lifecycle', () => {
 
     render(<RoamingPanel createRenderer={createFakeRenderer} />);
 
+    fireEvent.click(screen.getByRole('button', { name: '菜单' }));
     const switchButton = await screen.findByRole('button', { name: '旧教学楼' });
     expect(screen.queryByRole('button', { name: '图书馆' })).toBeNull();
     fireEvent.click(switchButton);
 
     expect(enterLocation).toHaveBeenCalledWith('loc_old_building');
+  });
+
+  it('shows the light HUD with minimap and menu button', () => {
+    setRoamingState(
+      makeLayout({
+        portals: [
+          {
+            id: 'portal_test_exit',
+            bounds: { minX: -1, minY: 0, minZ: -1, maxX: 1, maxY: 2, maxZ: 1 },
+            prompt: '离开测试地点',
+            targetLocationId: 'loc_campus',
+          },
+        ],
+      }),
+    );
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+
+    expect(screen.getByTestId('minimap')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '菜单' })).toBeTruthy();
+  });
+
+  it('renders the stage in preview mode with interaction disabled', () => {
+    render(
+      <PreviewRoamingStage
+        layout={makeLayout()}
+        locationId="loc_campus"
+        locationName="校园"
+        createRenderer={createFakeRenderer}
+      />,
+    );
+    expect(screen.getByTestId('roaming-canvas')).toBeTruthy();
+    expect(screen.getAllByText(/预览模式/).length).toBeGreaterThan(0);
   });
 
   it('shows a readable error when the renderer cannot be created', async () => {

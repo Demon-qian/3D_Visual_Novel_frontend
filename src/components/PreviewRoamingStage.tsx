@@ -15,7 +15,7 @@ export interface PreviewRoamingStageProps {
 
 /**
  * 阶段六：未开局只读预览校园（方案 A）。
- * 与正常漫游共用同一渲染层，但门户/触发区交互全部禁用，不写后端状态、不写 checkpoint。
+ * 与正常漫游共用同一渲染层与 HUD，但门户/触发区交互全部禁用，不写后端状态、不写 checkpoint。
  */
 export function PreviewRoamingStage({
   layout,
@@ -26,8 +26,8 @@ export function PreviewRoamingStage({
   const layoutKey = `preview:${layout.id}:${layout.layoutVersion}:${layout.schemaVersion}:${layoutFingerprint(layout)}`;
   const layoutError = checkLayoutSupport(layout);
   return (
-    <section aria-label="校园预览" className="mt-6 rounded-lg border border-slate-800 p-4">
-      <p className="text-sm font-semibold text-slate-200">
+    <section aria-label="校园预览" className="mt-6 rounded-lg border border-[var(--vn-color-line)] p-4">
+      <p className="text-sm font-semibold text-[var(--vn-color-text-strong)]">
         {locationName} · {locationId}
       </p>
       <p className="mt-2 text-xs text-amber-300">
@@ -43,6 +43,7 @@ export function PreviewRoamingStage({
           layout={layout}
           layoutKey={layoutKey}
           busy
+          preview
           createRenderer={createRenderer}
           onInteract={() => undefined}
         />

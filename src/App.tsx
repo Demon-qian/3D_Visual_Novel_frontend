@@ -135,46 +135,48 @@ export default function App() {
         {!session?.authenticated ? (
           <AuthPanel />
         ) : mode === 'lobby' ? (
-          <>
-            {previewStatus === 'ready' && preview ? (
-              <Suspense
-                fallback={
-                  <p role="status" className="mt-6 text-xs text-slate-400">
-                    正在加载 3D 场景…
-                  </p>
-                }
-              >
-                <PreviewRoamingStage
-                  layout={preview.layout}
-                  locationId={preview.locationId}
-                  locationName="校园"
-                />
-              </Suspense>
-            ) : previewStatus === 'error' && previewError ? (
-              <section
-                aria-label="校园预览"
-                className="mt-6 rounded-lg border border-rose-800 p-4 text-xs text-rose-200"
-              >
-                <p role="alert">
-                  校园预览加载失败：{previewError.message}（{previewError.code}）
+          previewStatus === 'ready' && preview ? (
+            <Suspense
+              fallback={
+                <p role="status" className="mt-6 text-xs text-slate-400">
+                  正在加载 3D 场景…
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void loadPreview();
-                  }}
-                  className="mt-2 rounded bg-rose-700 px-3 py-1.5 text-xs font-semibold text-slate-50"
+              }
+            >
+              <PreviewRoamingStage
+                layout={preview.layout}
+                locationId={preview.locationId}
+                locationName="校园"
+              />
+            </Suspense>
+          ) : (
+            <>
+              {previewStatus === 'error' && previewError ? (
+                <section
+                  aria-label="校园预览"
+                  className="mt-6 rounded-lg border border-rose-800 p-4 text-xs text-rose-200"
                 >
-                  重新加载预览
-                </button>
-              </section>
-            ) : needsPreview ? (
-              <p role="status" className="mt-6 text-xs text-slate-400">
-                正在加载校园预览…
-              </p>
-            ) : null}
-            <LobbyPanel />
-          </>
+                  <p role="alert">
+                    校园预览加载失败：{previewError.message}（{previewError.code}）
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void loadPreview();
+                    }}
+                    className="mt-2 rounded bg-rose-700 px-3 py-1.5 text-xs font-semibold text-slate-50"
+                  >
+                    重新加载预览
+                  </button>
+                </section>
+              ) : needsPreview ? (
+                <p role="status" className="mt-6 text-xs text-slate-400">
+                  正在加载校园预览…
+                </p>
+              ) : null}
+              <LobbyPanel />
+            </>
+          )
         ) : mode === 'roaming' ? (
           <Suspense
             fallback={

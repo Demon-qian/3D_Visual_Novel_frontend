@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   checkLayoutSupport,
   layoutFingerprint,
@@ -8,7 +8,8 @@ import {
 } from '../three/layout';
 import { RoamingController, type RendererFactory } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
-import { fetchLocations, type LocationSummary } from '../api/locations';
+import { Minimap } from './Minimap';
+import { HudMenu } from './HudMenu';
 
 export interface RoamingPanelProps {
   /** 仅测试注入使用；默认创建 WebGLRenderer。 */
@@ -23,6 +24,10 @@ interface RoamingStageProps {
   onActivePortalChange?: (portal: Portal | null) => void;
   onPortalInteract?: (portal: Portal) => void;
   createRenderer?: RendererFactory;
+  /** 阶段六：只读预览态，仍可移动但禁用门户/触发区交互。 */
+  preview?: boolean;
+  /** 阶段六：小地图 HUD（默认显示；测试或嵌入可关闭）。 */
+  showHud?: boolean;
 }
 
 export function RoamingStage({
@@ -33,19 +38,51 @@ export function RoamingStage({
   onActivePortalChange,
   onPortalInteract,
   createRenderer,
+  preview = false,
+  showHud = true,
 }: RoamingStageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const layoutRef = useRef(layout);
-  const liveRef = useRef({ busy, onInteract, onActivePortalChange, onPortalInteract });
+  const liveRef = useRef({ busy, preview, onInteract, onActivePortalChange, onPortalInteract });
   const [activeZone, setActiveZone] = useState<TriggerZone | null>(null);
   const [activePortal, setActivePortal] = useState<Portal | null>(null);
   const [locked, setLocked] = useState(false);
   const [sceneError, setSceneError] = useState<string | null>(null);
+  const [player, setPlayer] = useState<{ x: number; z: number; yaw: number } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const playthrough = useGameStore((state) => state.playthrough);
+  const progress = useGameStore((state) => state.progress);
+  const progressStatus = useGameStore((state) => state.progressStatus);
+  const session = useGameStore((state) => state.session);
+  const loadProgress = useGameStore((state) => state.loadProgress);
 
   useEffect(() => {
     layoutRef.current = layout;
-    liveRef.current = { busy, onInteract, onActivePortalChange, onPortalInteract };
+    liveRef.current = { busy, preview, onInteract, onActivePortalChange, onPortalInteract };
   });
+
+  useEffect(() => {
+    if (!showHud) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.code === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showHud]);
+
+  useEffect(() => {
+    if (
+      showHud &&
+      session?.authenticated === true &&
+      progressStatus === 'idle'
+    ) {
+      void loadProgress();
+    }
+  }, [showHud, session?.authenticated, progressStatus, loadProgress]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -75,6 +112,7 @@ export function RoamingStage({
         layout: currentLayout,
         handlers: {
           isPaused: () => liveRef.current.busy,
+          isInteractable: () => !liveRef.current.preview,
           onActiveZoneChange: (zone) => {
             if (!disposed) {
               setActiveZone(zone);
@@ -94,6 +132,11 @@ export function RoamingStage({
           onPortalInteract: (portal) => {
             if (!disposed) {
               liveRef.current.onPortalInteract?.(portal);
+            }
+          },
+          onPlayerUpdate: (state) => {
+            if (!disposed) {
+              setPlayer(state);
             }
           },
           onLockChange: (isLocked) => {
@@ -117,32 +160,103 @@ export function RoamingStage({
       controller?.dispose();
       canvas.remove();
     };
-  }, [layoutKey, createRenderer]);
+  }, [layoutKey, createRenderer, showHud]);
+
+  const openMenu = useCallback(() => setMenuOpen(true), []);
 
   return (
-    <div className="relative mt-4 h-[420px] w-full overflow-hidden rounded border border-slate-800 bg-slate-950">
+    <div
+      data-testid="roaming-stage"
+      className="relative mt-4 h-[420px] w-full overflow-hidden rounded border border-[var(--vn-color-line)] bg-[var(--vn-color-ink-950)]"
+    >
       <div ref={containerRef} data-testid="roaming-canvas" className="block h-full w-full" />
-      <p className="pointer-events-none absolute left-3 top-3 text-xs text-slate-300">
-        WASD 移动 · 鼠标转向 · E 交互
-      </p>
-      {locked && activePortal ? (
-        <p className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded bg-slate-900/80 px-3 py-1 text-xs font-semibold text-amber-300">
-          按 E 或点击：{activePortal.prompt}
+      {showHud ? (
+        <>
+          <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-start gap-3">
+            <Minimap layout={layout} player={player} />
+            <div className="pt-3 text-shadow-[0_1px_8px_rgba(0,0,0,0.7)]">
+              <strong className="block font-[var(--vn-font-serif)] text-[17px] font-medium tracking-[0.12em] text-[var(--vn-color-text-strong)]">
+                {preview ? '校园' : playthrough?.location.name ?? '校园'}
+              </strong>
+              <span className="mt-0.5 block text-[10px] tracking-[0.18em] text-[var(--vn-color-text-muted)]">
+                {preview
+                  ? '预览模式 · 开始新游戏后可探索'
+                  : progress
+                    ? `${playthrough?.location.id ?? 'loc_campus'} · 已探索 ${progress.locations.filter((item) => item.visited).length} / ${progress.locations.length}`
+                    : (playthrough?.location.id ?? 'loc_campus')}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="菜单"
+            onClick={openMenu}
+            className="absolute right-3 top-3 z-10 flex h-[34px] w-[34px] items-center justify-center rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.42)] text-[13px] text-[var(--vn-color-text)] backdrop-blur-md"
+          >
+            ≡
+          </button>
+          <HudMenu
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            preview={preview}
+            currentLocationId={preview ? 'loc_campus' : playthrough?.location.id ?? 'loc_campus'}
+            currentLocationName={preview ? '校园' : playthrough?.location.name ?? '校园'}
+            onSelectLocation={
+              preview
+                ? undefined
+                : (locationId) => {
+                    void useGameStore.getState().enterLocation(locationId);
+                  }
+            }
+          />
+        </>
+      ) : (
+        <p className="pointer-events-none absolute left-3 top-3 text-xs text-slate-300">
+          WASD 移动 · 鼠标转向 · E 交互
+        </p>
+      )}
+      {preview && !locked && !sceneError ? (
+        <p className="pointer-events-none absolute bottom-12 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
+          预览模式 · 交互已禁用
+        </p>
+      ) : locked && activePortal ? (
+        <p className="pointer-events-none absolute bottom-12 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md">
+          <kbd className="mr-1.5 rounded-[2px] border border-[rgba(194,101,60,0.6)] px-1.5 py-0.5 font-[var(--vn-font-display)] text-[11px] text-[var(--vn-color-accent-strong)]">
+            E
+          </kbd>
+          {activePortal.prompt}
         </p>
       ) : locked && activeZone ? (
-        <p className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded bg-slate-900/80 px-3 py-1 text-xs font-semibold text-cyan-300">
-          按 E 或点击：{activeZone.prompt}
+        <p className="pointer-events-none absolute bottom-12 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md">
+          <kbd className="mr-1.5 rounded-[2px] border border-[rgba(194,101,60,0.6)] px-1.5 py-0.5 font-[var(--vn-font-display)] text-[11px] text-[var(--vn-color-accent-strong)]">
+            E
+          </kbd>
+          {activeZone.prompt}
         </p>
       ) : null}
+      {showHud ? (
+        <>
+          <p className="pointer-events-none absolute bottom-4 left-3 z-10 text-[10px] tracking-[0.12em] text-[var(--vn-color-text-muted)] text-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
+            <b className="font-medium text-[var(--vn-color-text)]">WASD</b> 移动 ·{' '}
+            <b className="font-medium text-[var(--vn-color-text)]">Shift</b> 奔跑 ·{' '}
+            <b className="font-medium text-[var(--vn-color-text)]">M</b> 地图 ·{' '}
+            <b className="font-medium text-[var(--vn-color-text)]">V</b> 视角（预留）
+          </p>
+          <span className="pointer-events-none absolute bottom-4 right-3 z-10 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.45)] px-3 py-1.5 text-[11px] tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
+            图鉴{' '}
+            {progress ? `${progress.collectedFragmentCount} / ${progress.totalFragmentCount}` : '—'}
+          </span>
+        </>
+      ) : null}
       {!locked && !sceneError ? (
-        <p className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/70 text-xs text-slate-200">
+        <p className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-slate-950/70 text-xs text-slate-200">
           点击画面锁定视角后开始漫游
         </p>
       ) : null}
       {sceneError ? (
         <p
           role="alert"
-          className="pointer-events-none absolute inset-x-3 bottom-3 rounded bg-rose-950/80 px-3 py-2 text-xs text-rose-200"
+          className="pointer-events-none absolute inset-x-3 bottom-3 z-20 rounded bg-rose-950/80 px-3 py-2 text-xs text-rose-200"
         >
           {sceneError}
         </p>
@@ -155,25 +269,9 @@ export function RoamingPanel({ createRenderer }: RoamingPanelProps) {
   const playthrough = useGameStore((state) => state.playthrough);
   const loading = useGameStore((state) => state.loading);
   const pendingChoice = useGameStore((state) => state.pendingChoice);
-  const enterLocation = useGameStore((state) => state.enterLocation);
   const interactTrigger = useGameStore((state) => state.interactTrigger);
-  const returnToLobby = useGameStore((state) => state.returnToLobby);
+  const enterLocation = useGameStore((state) => state.enterLocation);
   const busy = loading || pendingChoice !== null;
-  const [locations, setLocations] = useState<LocationSummary[] | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchLocations(controller.signal)
-      .then((list) => {
-        if (!controller.signal.aborted) {
-          setLocations(list);
-        }
-      })
-      .catch(() => {
-        // 地点列表加载失败只隐藏切换入口，不阻塞漫游
-      });
-    return () => controller.abort();
-  }, []);
 
   if (!playthrough) {
     return null;
@@ -184,11 +282,11 @@ export function RoamingPanel({ createRenderer }: RoamingPanelProps) {
   const layoutError = checkLayoutSupport(layout);
 
   return (
-    <section aria-label="漫游" className="mt-6 rounded-lg border border-slate-800 p-4">
-      <p className="text-sm font-semibold text-slate-200">
+    <section aria-label="漫游" className="mt-6 rounded-lg border border-[var(--vn-color-line)] p-4">
+      <p className="text-sm font-semibold text-[var(--vn-color-text-strong)]">
         {playthrough.location.name} · {playthrough.location.id}
       </p>
-      <p className="mt-2 text-xs text-slate-400">
+      <p className="mt-2 text-xs text-[var(--vn-color-text-muted)]">
         布局版本 {layout.layoutVersion} · version {playthrough.version}
       </p>
       {layoutError ? (
@@ -210,46 +308,6 @@ export function RoamingPanel({ createRenderer }: RoamingPanelProps) {
           }}
         />
       )}
-      <div className="mt-4 flex flex-wrap gap-3">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            void enterLocation(playthrough.location.id);
-          }}
-          className="rounded bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60"
-        >
-          进入地点
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={returnToLobby}
-          className="rounded bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-100 disabled:opacity-60"
-        >
-          返回大厅
-        </button>
-      </div>
-      {locations && locations.some((loc) => loc.id !== playthrough.location.id) ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-400">前往：</span>
-          {locations
-            .filter((loc) => loc.id !== playthrough.location.id)
-            .map((loc) => (
-              <button
-                key={loc.id}
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  void enterLocation(loc.id);
-                }}
-                className="rounded bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-100 disabled:opacity-60"
-              >
-                {loc.name}
-              </button>
-            ))}
-        </div>
-      ) : null}
     </section>
   );
 }
