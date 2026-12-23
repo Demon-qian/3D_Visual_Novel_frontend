@@ -1,0 +1,1283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段六 · 静态稿预览 | 3D 视觉小说</title>
+<style>
+  /* ============================================================
+     阶段六设计 Token（静态稿预览）
+     - 单一强调色：铜橙；其余只用墨色 / 米纸 / 中性灰
+     - 字体：本地系统字体栈，不引入外部字体或游戏素材
+     - 风格 A 档案册（登录/图鉴/菜单）：宋体标题 + Didone 数字 + 米纸 + 切角
+     - 风格 B 极简情境（对话/漫游 HUD）：无重卡片 + 细线 + 小号标签 + 短动效
+     ============================================================ */
+  :root {
+    /* 墨色 / 深底 */
+    --vn-color-ink-950: #0a0b0d;
+    --vn-color-ink-900: #101215;
+    --vn-color-ink-800: #171a1e;
+    --vn-color-ink-700: #23272c;
+    --vn-color-ink-600: #32373d;
+    /* 米纸 / 旧纸张 */
+    --vn-color-paper-50: #f4eee0;
+    --vn-color-paper-100: #ebe2ce;
+    --vn-color-paper-200: #ddd0b4;
+    --vn-color-paper-300: #c9b995;
+    --vn-color-paper-ink: #26211a;
+    --vn-color-paper-ink-soft: #5b5243;
+    --vn-color-paper-line: rgba(38, 33, 26, 0.16);
+    /* 深底上的文字 */
+    --vn-color-text-strong: #f1e9d8;
+    --vn-color-text: #d9d1c0;
+    --vn-color-text-muted: #8f8878;
+    --vn-color-line: rgba(241, 233, 216, 0.14);
+    --vn-color-line-strong: rgba(241, 233, 216, 0.28);
+    /* 强调色与状态 */
+    --vn-color-accent: #c2653c;
+    --vn-color-accent-strong: #d8794c;
+    --vn-color-accent-soft: rgba(194, 101, 60, 0.16);
+    --vn-color-accent-ink: #1a0f0a;
+    --vn-color-danger: #c05a50;
+    --vn-color-danger-soft: rgba(192, 90, 80, 0.14);
+    --vn-color-shadow: rgba(0, 0, 0, 0.45);
+
+    /* 字体 */
+    --vn-font-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, serif;
+    --vn-font-display: "Didot", "Bodoni MT", "Playfair Display", "Times New Roman", "Songti SC", serif;
+    --vn-font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif;
+
+    /* 字号 */
+    --vn-text-xs: 11px;
+    --vn-text-sm: 13px;
+    --vn-text-base: 15px;
+    --vn-text-lg: 18px;
+    --vn-text-xl: 24px;
+    --vn-text-2xl: 34px;
+    --vn-text-3xl: 48px;
+    --vn-text-display: 72px;
+
+    /* 间距（4 的倍数） */
+    --vn-space-1: 4px;
+    --vn-space-2: 8px;
+    --vn-space-3: 12px;
+    --vn-space-4: 16px;
+    --vn-space-5: 24px;
+    --vn-space-6: 32px;
+    --vn-space-7: 48px;
+    --vn-space-8: 64px;
+    --vn-space-9: 96px;
+
+    /* 形状 */
+    --vn-radius-archive: 2px;
+    --vn-radius-hud: 999px;
+    --vn-cut: 12px;
+
+    /* 动效：短、无弹跳 */
+    --vn-motion-fast: 120ms;
+    --vn-motion-base: 180ms;
+    --vn-motion-slow: 240ms;
+    --vn-ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: #08090b;
+    color: var(--vn-color-text);
+    font-family: var(--vn-font-sans);
+    font-size: var(--vn-text-base);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  input { font: inherit; }
+  p, h1, h2, h3, h4, ul, ol { margin: 0; }
+  ul, ol { padding: 0; list-style: none; }
+
+  /* ---------- 预览外壳 ---------- */
+  .demo-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--vn-space-5);
+    padding: 12px 24px;
+    background: rgba(8, 9, 11, 0.92);
+    border-bottom: 1px solid var(--vn-color-line);
+    backdrop-filter: blur(10px);
+  }
+  .demo-brand { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+  .demo-brand strong { font-family: var(--vn-font-serif); font-size: 16px; letter-spacing: 0.08em; color: var(--vn-color-text-strong); }
+  .demo-brand span { font-family: var(--vn-font-display); font-size: 10px; letter-spacing: 0.24em; color: var(--vn-color-text-muted); }
+  .demo-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .demo-tab {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--vn-color-text-muted);
+    padding: 6px 12px;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    transition: color var(--vn-motion-fast) var(--vn-ease), border-color var(--vn-motion-fast) var(--vn-ease);
+  }
+  .demo-tab:hover { color: var(--vn-color-text); }
+  .demo-tab[aria-selected="true"] {
+    color: var(--vn-color-text-strong);
+    border-color: var(--vn-color-accent);
+    background: var(--vn-color-accent-soft);
+  }
+  .demo-main { max-width: 1440px; margin: 0 auto; padding: 24px; }
+  .screen { display: none; }
+  .screen.is-active { display: block; }
+  .screen-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
+  }
+  .screen-title { font-family: var(--vn-font-serif); font-size: 20px; letter-spacing: 0.06em; color: var(--vn-color-text-strong); }
+  .screen-sub { margin-top: 4px; font-size: 12px; color: var(--vn-color-text-muted); }
+  .stage {
+    position: relative;
+    width: 100%;
+    height: min(78vh, 800px);
+    min-height: 620px;
+    overflow: hidden;
+    border: 1px solid var(--vn-color-line);
+    background: var(--vn-color-ink-950);
+  }
+  .caption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--vn-color-text-muted);
+  }
+  .caption b { color: var(--vn-color-text); font-weight: 600; }
+
+  /* ---------- 通用：场景底图（纯 CSS，无外部图片） ---------- */
+  .scene {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(60% 50% at 72% 62%, rgba(194, 101, 60, 0.34), transparent 70%),
+      linear-gradient(180deg, #0a0d12 0%, #11161d 44%, #1a1512 100%);
+  }
+  .scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+    pointer-events: none;
+  }
+  .scene--desk {
+    background:
+      radial-gradient(70% 60% at 30% 20%, rgba(194, 101, 60, 0.10), transparent 65%),
+      linear-gradient(160deg, #0c0d10 0%, #14161a 55%, #0a0b0d 100%);
+  }
+  .skyline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 42%;
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 0 4%;
+    opacity: 0.92;
+  }
+  .skyline i {
+    display: block;
+    flex: 1;
+    background: linear-gradient(180deg, #0b0d11 0%, #07080a 100%);
+    border-top: 1px solid rgba(241, 233, 216, 0.05);
+  }
+  .skyline i:nth-child(1) { height: 46%; }
+  .skyline i:nth-child(2) { height: 72%; flex: 0.8; }
+  .skyline i:nth-child(3) { height: 38%; flex: 1.4; }
+  .skyline i:nth-child(4) { height: 88%; flex: 1.1; }
+  .skyline i:nth-child(5) { height: 54%; flex: 0.9; }
+  .skyline i:nth-child(6) { height: 64%; flex: 1.6; }
+  .skyline i:nth-child(7) { height: 34%; flex: 0.7; }
+  .skyline i:nth-child(8) { height: 80%; flex: 1; }
+  .skyline i:nth-child(9) { height: 50%; flex: 1.3; }
+  .skyline i:nth-child(10) { height: 66%; flex: 0.9; }
+  .skyline--library i { background: linear-gradient(180deg, #14110e 0%, #0a0908 100%); }
+  .skyline--library i:nth-child(4) { height: 96%; }
+  .skyline--library i:nth-child(8) { height: 92%; }
+
+  /* ---------- 通用：纸面与档案元素 ---------- */
+  .paper {
+    position: relative;
+    color: var(--vn-color-paper-ink);
+    background-color: var(--vn-color-paper-100);
+    background-image:
+      radial-gradient(120% 80% at 8% 0%, rgba(255, 255, 255, 0.4), transparent 58%),
+      radial-gradient(90% 70% at 100% 100%, rgba(120, 92, 54, 0.16), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(38, 33, 26, 0.028) 0 1px, transparent 1px 4px);
+    border: 1px solid rgba(38, 33, 26, 0.22);
+  }
+  .cut-tr {
+    clip-path: polygon(0 0, calc(100% - var(--vn-cut)) 0, 100% var(--vn-cut), 100% 100%, 0 100%);
+  }
+  .cut-bl {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, var(--vn-cut) 100%, 0 calc(100% - var(--vn-cut)));
+  }
+  .eyebrow {
+    font-family: var(--vn-font-display);
+    font-size: var(--vn-text-xs);
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--vn-color-accent);
+  }
+  .paper .eyebrow { color: #9c4a27; }
+  .numeral { font-family: var(--vn-font-display); font-variant-numeric: lining-nums; letter-spacing: 0.02em; }
+  .rule { height: 1px; background: var(--vn-color-line); border: 0; }
+  .paper .rule { background: var(--vn-color-paper-line); }
+
+  /* 档案风按钮 */
+  .btn-archive {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 22px;
+    border: 1px solid var(--vn-color-paper-line);
+    border-radius: var(--vn-radius-archive);
+    background: transparent;
+    color: var(--vn-color-paper-ink);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    transition: background var(--vn-motion-fast) var(--vn-ease), color var(--vn-motion-fast) var(--vn-ease), border-color var(--vn-motion-fast) var(--vn-ease);
+  }
+  .btn-archive:hover { border-color: var(--vn-color-paper-ink); }
+  .btn-archive--primary {
+    background: var(--vn-color-accent);
+    border-color: var(--vn-color-accent);
+    color: var(--vn-color-accent-ink);
+  }
+  .btn-archive--primary:hover { background: var(--vn-color-accent-strong); border-color: var(--vn-color-accent-strong); }
+  .btn-archive--ghost { border-color: transparent; color: var(--vn-color-paper-ink-soft); padding-inline: 6px; letter-spacing: 0.06em; }
+  .btn-archive--ghost:hover { color: var(--vn-color-paper-ink); }
+
+  /* ============================================================
+     01 登录（档案册封面）
+     ============================================================ */
+  .login-stage { display: grid; grid-template-columns: 1.18fr 0.82fr; }
+  .login-cover {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: clamp(32px, 5vw, 64px);
+  }
+  .login-cover-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .login-cover-brand { display: flex; align-items: baseline; gap: 12px; }
+  .login-cover-brand strong { font-family: var(--vn-font-serif); font-size: 17px; letter-spacing: 0.14em; color: var(--vn-color-text-strong); }
+  .login-cover-brand span { font-family: var(--vn-font-display); font-size: 10px; letter-spacing: 0.26em; color: var(--vn-color-text-muted); }
+  .login-issue { font-family: var(--vn-font-display); font-size: 12px; letter-spacing: 0.18em; color: var(--vn-color-text-muted); }
+  .login-hero { position: relative; padding: 8px 0; }
+  .login-hero::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 44px;
+    height: 2px;
+    background: var(--vn-color-accent);
+  }
+  .login-hero .eyebrow { padding-top: 18px; }
+  .login-title {
+    margin-top: 14px;
+    font-family: var(--vn-font-serif);
+    font-size: clamp(40px, 4.6vw, 68px);
+    font-weight: 600;
+    line-height: 1.16;
+    letter-spacing: 0.06em;
+    color: var(--vn-color-text-strong);
+  }
+  .login-title small {
+    display: block;
+    margin-top: 14px;
+    font-family: var(--vn-font-display);
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0.34em;
+    color: var(--vn-color-text-muted);
+  }
+  .login-tagline { margin-top: 20px; max-width: 30em; font-size: 14px; line-height: 1.9; color: var(--vn-color-text); }
+  .login-vertical {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    writing-mode: vertical-rl;
+    font-family: var(--vn-font-display);
+    font-size: 10px;
+    letter-spacing: 0.36em;
+    color: var(--vn-color-text-muted);
+    opacity: 0.75;
+  }
+  .login-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; font-size: 12px; color: var(--vn-color-text-muted); }
+  .login-meta b { font-family: var(--vn-font-display); font-size: 14px; font-weight: 400; color: var(--vn-color-text); margin-right: 4px; }
+  .login-meta .dot { width: 4px; height: 4px; background: var(--vn-color-accent); border-radius: 50%; display: inline-block; }
+  .login-side {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(24px, 4vw, 56px);
+    background: linear-gradient(90deg, rgba(8, 9, 11, 0.18), rgba(8, 9, 11, 0.55));
+  }
+  .login-card { width: min(380px, 100%); padding: 34px 32px 28px; }
+  .login-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--vn-color-accent);
+  }
+  .login-card h2 { margin-top: 10px; font-family: var(--vn-font-serif); font-size: 26px; font-weight: 600; letter-spacing: 0.08em; }
+  .login-card-sub { margin-top: 8px; font-size: 12px; line-height: 1.8; color: var(--vn-color-paper-ink-soft); }
+  .login-form { margin-top: 26px; display: flex; flex-direction: column; gap: 20px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field span { font-size: 11px; letter-spacing: 0.14em; color: var(--vn-color-paper-ink-soft); }
+  .field input {
+    width: 100%;
+    padding: 9px 2px;
+    border: 0;
+    border-bottom: 1px solid var(--vn-color-paper-line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--vn-color-paper-ink);
+    font-size: 15px;
+    outline: none;
+    transition: border-color var(--vn-motion-fast) var(--vn-ease);
+  }
+  .field input::placeholder { color: rgba(38, 33, 26, 0.36); }
+  .field input:focus { border-bottom-color: var(--vn-color-accent); }
+  .login-actions { margin-top: 4px; display: flex; align-items: center; gap: 12px; }
+  .login-actions .btn-archive--primary { flex: 1; }
+  .login-note { margin-top: 18px; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--vn-color-paper-ink-soft); }
+  .login-note i { width: 6px; height: 6px; border-radius: 50%; background: #6f8a5c; display: inline-block; }
+  .login-foot { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--vn-color-paper-line); font-size: 11px; line-height: 1.8; color: var(--vn-color-paper-ink-soft); }
+
+  /* ============================================================
+     02 图鉴（档案册）
+     ============================================================ */
+  .gallery-stage { padding: clamp(16px, 2.4vw, 32px); }
+  .gallery-sheet {
+    position: relative;
+    z-index: 2;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(22px, 2.8vw, 38px) clamp(24px, 3.2vw, 48px);
+  }
+  .gallery-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--vn-color-paper-line); }
+  .gallery-title { margin-top: 6px; font-family: var(--vn-font-serif); font-size: clamp(26px, 2.8vw, 38px); font-weight: 600; letter-spacing: 0.08em; }
+  .gallery-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 22px; font-size: 11px; letter-spacing: 0.08em; color: var(--vn-color-paper-ink-soft); text-align: right; }
+  .gallery-meta b { font-family: var(--vn-font-display); font-size: 20px; font-weight: 400; color: var(--vn-color-paper-ink); margin-left: 6px; letter-spacing: 0; }
+  .gallery-meta .accent b { color: #9c4a27; }
+  .gallery-progress { margin-top: 14px; display: flex; align-items: center; gap: 14px; font-size: 11px; letter-spacing: 0.1em; color: var(--vn-color-paper-ink-soft); }
+  .gallery-progress .track { flex: 1; height: 2px; background: var(--vn-color-paper-line); position: relative; }
+  .gallery-progress .track i { position: absolute; left: 0; top: 0; bottom: 0; width: 60%; background: var(--vn-color-accent); }
+  .section-label { display: flex; align-items: baseline; gap: 10px; margin-top: 18px; font-family: var(--vn-font-serif); font-size: 14px; font-weight: 600; letter-spacing: 0.12em; }
+  .section-label small { font-family: var(--vn-font-display); font-size: 10px; font-weight: 400; letter-spacing: 0.24em; color: var(--vn-color-paper-ink-soft); }
+  .fragment-grid { margin-top: 10px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; flex: 1; min-height: 0; }
+  .fragment-card {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 12px 10px;
+    border: 1px solid var(--vn-color-paper-line);
+    background: rgba(255, 252, 244, 0.34);
+    min-height: 0;
+  }
+  .fragment-card--collected { background: var(--vn-color-paper-50); border-color: rgba(156, 74, 39, 0.34); }
+  .fragment-card--locked { border-style: dashed; background: rgba(38, 33, 26, 0.025); color: var(--vn-color-paper-ink-soft); }
+  .fragment-card-head { display: flex; align-items: center; justify-content: space-between; font-family: var(--vn-font-display); font-size: 11px; letter-spacing: 0.12em; color: var(--vn-color-paper-ink-soft); }
+  .fragment-card--collected .fragment-card-head { color: #9c4a27; }
+  .stamp {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 6px;
+    border: 1px solid currentColor;
+    font-family: var(--vn-font-sans);
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    transform: rotate(-2deg);
+    opacity: 0.85;
+  }
+  .fragment-card h3 { margin-top: 12px; font-family: var(--vn-font-serif); font-size: 15px; font-weight: 600; line-height: 1.45; letter-spacing: 0.03em; }
+  .fragment-card p { margin-top: 8px; font-size: 11px; line-height: 1.75; color: var(--vn-color-paper-ink-soft); }
+  .fragment-card--locked h3 { color: var(--vn-color-paper-ink-soft); }
+  .fragment-card .locked-lines { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .fragment-card .locked-lines i { height: 2px; background: rgba(38, 33, 26, 0.12); display: block; }
+  .fragment-card .locked-lines i:nth-child(2) { width: 78%; }
+  .fragment-card .locked-lines i:nth-child(3) { width: 54%; }
+  .fragment-card-foot { margin-top: auto; padding-top: 10px; display: flex; align-items: center; justify-content: space-between; font-size: 10px; letter-spacing: 0.06em; color: var(--vn-color-paper-ink-soft); }
+  .fragment-card-foot b { font-weight: 500; color: var(--vn-color-paper-ink); }
+  .fragment-card--locked .fragment-card-foot b { color: var(--vn-color-paper-ink-soft); }
+  .location-grid { margin-top: 10px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .location-card { padding: 10px 12px; border-top: 2px solid var(--vn-color-paper-ink); background: rgba(255, 252, 244, 0.3); }
+  .location-card--campus { border-top-color: var(--vn-color-accent); }
+  .location-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .location-card-head strong { font-family: var(--vn-font-serif); font-size: 14px; letter-spacing: 0.06em; }
+  .location-card-head span { font-family: var(--vn-font-display); font-size: 10px; letter-spacing: 0.1em; color: var(--vn-color-paper-ink-soft); }
+  .location-zones { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 10px; color: var(--vn-color-paper-ink-soft); }
+  .location-zones span { display: inline-flex; align-items: center; gap: 4px; }
+  .location-zones .done { color: var(--vn-color-paper-ink); }
+  .location-zones .done::before { content: "✓"; color: #9c4a27; }
+  .location-zones .todo::before { content: "○"; }
+  .gallery-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--vn-color-paper-line); display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 11px; color: var(--vn-color-paper-ink-soft); }
+  .gallery-foot kbd {
+    font-family: var(--vn-font-display);
+    font-size: 10px;
+    border: 1px solid var(--vn-color-paper-line);
+    padding: 1px 6px;
+    margin-right: 4px;
+    background: rgba(255, 252, 244, 0.4);
+  }
+
+  /* ============================================================
+     03 对话（Firewatch 极简情境）
+     ============================================================ */
+  .dialogue-stage { color: var(--vn-color-text); }
+  .dialogue-scene-tint {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg, rgba(6, 8, 10, 0.5) 0%, transparent 22%, transparent 45%, rgba(6, 8, 10, 0.9) 100%),
+      radial-gradient(60% 46% at 50% 44%, rgba(194, 101, 60, 0.16), transparent 70%);
+  }
+  .scene-topbar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 24px;
+  }
+  .scene-loc { display: flex; align-items: baseline; gap: 10px; font-size: 12px; letter-spacing: 0.16em; color: var(--vn-color-text); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
+  .scene-loc b { font-family: var(--vn-font-serif); font-size: 15px; font-weight: 500; letter-spacing: 0.1em; }
+  .scene-loc i { width: 4px; height: 4px; background: var(--vn-color-accent); border-radius: 50%; display: inline-block; }
+  .scene-loc small { font-family: var(--vn-font-display); font-size: 10px; letter-spacing: 0.22em; color: var(--vn-color-text-muted); }
+  .hud-icon {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--vn-color-line-strong);
+    border-radius: var(--vn-radius-hud);
+    background: rgba(10, 11, 13, 0.42);
+    color: var(--vn-color-text);
+    font-size: 13px;
+    backdrop-filter: blur(6px);
+  }
+  .dialogue-wrap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    padding: 0 clamp(28px, 7vw, 110px) clamp(28px, 5vh, 52px);
+  }
+  .dialogue { max-width: 880px; }
+  .dialogue-meta { display: flex; align-items: center; gap: 14px; font-size: 11px; letter-spacing: 0.18em; color: var(--vn-color-text-muted); }
+  .dialogue-meta .accent { color: var(--vn-color-accent-strong); }
+  .dialogue-meta .line { width: 32px; height: 1px; background: var(--vn-color-accent); }
+  .dialogue-text {
+    margin-top: 14px;
+    max-width: 30em;
+    font-size: clamp(19px, 2vw, 27px);
+    line-height: 1.75;
+    letter-spacing: 0.02em;
+    color: var(--vn-color-text-strong);
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+  }
+  .dialogue-choices { margin-top: 24px; max-width: 660px; display: flex; flex-direction: column; }
+  .dialogue-choice {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 13px 4px;
+    border: 0;
+    border-top: 1px solid var(--vn-color-line);
+    background: transparent;
+    color: var(--vn-color-text);
+    text-align: left;
+    font-size: 14px;
+    letter-spacing: 0.04em;
+    transition: color var(--vn-motion-fast) var(--vn-ease), padding var(--vn-motion-fast) var(--vn-ease);
+  }
+  .dialogue-choice:last-child { border-bottom: 1px solid var(--vn-color-line); }
+  .dialogue-choice:hover, .dialogue-choice:focus-visible { color: var(--vn-color-text-strong); padding-left: 12px; outline: none; }
+  .dialogue-choice-index { font-family: var(--vn-font-display); font-size: 11px; letter-spacing: 0.12em; color: var(--vn-color-accent-strong); }
+  .dialogue-choice-arrow { margin-left: auto; color: var(--vn-color-accent-strong); opacity: 0.72; }
+  .dialogue-foot { margin-top: 16px; display: flex; align-items: center; gap: 18px; font-size: 11px; letter-spacing: 0.1em; color: var(--vn-color-text-muted); }
+  .dialogue-foot .fragment-chip { display: inline-flex; align-items: center; gap: 8px; color: var(--vn-color-text); }
+  .dialogue-foot .fragment-chip i { width: 6px; height: 6px; background: var(--vn-color-accent); transform: rotate(45deg); display: inline-block; }
+  .dialogue-foot kbd { font-family: var(--vn-font-display); font-size: 10px; border: 1px solid var(--vn-color-line); padding: 1px 5px; margin-right: 4px; }
+
+  /* ============================================================
+     04 菜单（右上抽屉，档案册风；含预览模式变体）
+     ============================================================ */
+  .menu-scene-hud { position: absolute; inset: 0; z-index: 2; }
+  .minimap {
+    position: absolute;
+    left: 22px;
+    top: 20px;
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 1px solid var(--vn-color-line-strong);
+    background: rgba(10, 11, 13, 0.55);
+    backdrop-filter: blur(8px);
+  }
+  .minimap svg { width: 100%; height: 100%; display: block; }
+  .minimap-label { position: absolute; left: 148px; top: 36px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7); }
+  .minimap-label strong { display: block; font-family: var(--vn-font-serif); font-size: 17px; font-weight: 500; letter-spacing: 0.12em; color: var(--vn-color-text-strong); }
+  .minimap-label span { display: block; margin-top: 2px; font-size: 10px; letter-spacing: 0.18em; color: var(--vn-color-text-muted); }
+  .menu-scene-hud .hud-icon { position: absolute; right: 22px; top: 20px; }
+  .menu-stage[data-variant="active"] .menu-scene-hud .hud-icon,
+  .menu-stage[data-variant="preview"] .menu-scene-hud .hud-icon { display: none; }
+  .context-prompt {
+    position: absolute;
+    left: 50%;
+    bottom: 38px;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 16px;
+    border: 1px solid var(--vn-color-line-strong);
+    border-radius: var(--vn-radius-hud);
+    background: rgba(10, 11, 13, 0.62);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--vn-color-text);
+    backdrop-filter: blur(8px);
+    white-space: nowrap;
+  }
+  .context-prompt kbd {
+    font-family: var(--vn-font-display);
+    font-size: 11px;
+    color: var(--vn-color-accent-strong);
+    border: 1px solid rgba(194, 101, 60, 0.6);
+    padding: 1px 6px;
+    border-radius: 2px;
+  }
+  .context-prompt--disabled { color: var(--vn-color-text-muted); border-color: var(--vn-color-line); }
+  .context-prompt--disabled kbd { color: var(--vn-color-text-muted); border-color: var(--vn-color-line); }
+  .quick-chip {
+    position: absolute;
+    right: 22px;
+    bottom: 26px;
+    padding: 6px 12px;
+    border: 1px solid var(--vn-color-line);
+    border-radius: var(--vn-radius-hud);
+    background: rgba(10, 11, 13, 0.45);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--vn-color-text-muted);
+    backdrop-filter: blur(6px);
+  }
+  .menu-drawer {
+    position: absolute;
+    z-index: 4;
+    top: 16px;
+    right: 16px;
+    bottom: 16px;
+    width: min(370px, 38%);
+    display: flex;
+    flex-direction: column;
+    padding: 26px 24px 20px;
+    overflow: hidden;
+  }
+  .menu-drawer::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--vn-color-accent);
+  }
+  .menu-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--vn-color-paper-line); }
+  .menu-head h2 { margin-top: 6px; font-family: var(--vn-font-serif); font-size: 25px; font-weight: 600; letter-spacing: 0.1em; }
+  .menu-head .close { border: 0; background: transparent; color: var(--vn-color-paper-ink-soft); font-size: 16px; padding: 2px 4px; }
+  .menu-user { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--vn-color-paper-ink-soft); }
+  .menu-user b { color: var(--vn-color-paper-ink); font-weight: 600; letter-spacing: 0.04em; }
+  .menu-status {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-left: 2px solid var(--vn-color-accent);
+    background: rgba(194, 101, 60, 0.09);
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--vn-color-paper-ink-soft);
+  }
+  .menu-status b { color: var(--vn-color-paper-ink); font-weight: 600; }
+  .menu-nav { margin-top: 14px; display: flex; flex-direction: column; }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 4px;
+    border: 0;
+    border-bottom: 1px solid var(--vn-color-paper-line);
+    background: transparent;
+    color: var(--vn-color-paper-ink);
+    text-align: left;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    transition: color var(--vn-motion-fast) var(--vn-ease), padding var(--vn-motion-fast) var(--vn-ease), background var(--vn-motion-fast) var(--vn-ease);
+  }
+  .menu-item:hover { padding-left: 10px; }
+  .menu-item-index { font-family: var(--vn-font-display); font-size: 10px; letter-spacing: 0.1em; color: var(--vn-color-paper-ink-soft); width: 18px; }
+  .menu-item .tag { margin-left: auto; font-family: var(--vn-font-display); font-size: 10px; letter-spacing: 0.08em; color: var(--vn-color-paper-ink-soft); }
+  .menu-item--primary { color: #8d3f1f; font-weight: 600; }
+  .menu-item--primary .menu-item-index { color: var(--vn-color-accent); }
+  .menu-item:disabled { opacity: 0.38; cursor: not-allowed; padding-left: 4px; }
+  .menu-fallback { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--vn-color-paper-line); }
+  .menu-fallback summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--vn-color-paper-ink-soft);
+  }
+  .menu-fallback summary::-webkit-details-marker { display: none; }
+  .menu-fallback summary::before { content: "▸"; font-size: 9px; }
+  .menu-fallback[open] summary::before { content: "▾"; }
+  .fallback-note { margin-top: 8px; font-size: 10px; line-height: 1.7; color: var(--vn-color-paper-ink-soft); opacity: 0.85; }
+  .fallback-links { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .fallback-links button {
+    padding: 4px 9px;
+    border: 1px solid var(--vn-color-paper-line);
+    background: transparent;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    color: var(--vn-color-paper-ink-soft);
+    opacity: 0.8;
+  }
+  .fallback-links button:hover { opacity: 1; border-color: var(--vn-color-paper-ink-soft); }
+  .menu-foot { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; font-family: var(--vn-font-display); font-size: 9px; letter-spacing: 0.16em; color: var(--vn-color-paper-ink-soft); opacity: 0.7; }
+  .variant-switch { display: inline-flex; gap: 0; border: 1px solid var(--vn-color-line); }
+  .variant-switch button { border: 0; background: transparent; padding: 6px 12px; font-size: 11px; color: var(--vn-color-text-muted); letter-spacing: 0.06em; }
+  .variant-switch button[aria-pressed="true"] { background: var(--vn-color-accent); color: var(--vn-color-accent-ink); }
+  .menu-stage[data-variant="active"] .only-preview { display: none; }
+  .menu-stage[data-variant="preview"] .only-active { display: none; }
+  .menu-stage[data-variant="preview"] .btn-continue { opacity: 0.38; cursor: not-allowed; }
+  .menu-stage[data-variant="preview"] .menu-item--primary { color: var(--vn-color-paper-ink-soft); font-weight: 500; }
+
+  /* ============================================================
+     05 漫游 HUD（轻 HUD + 小地图）
+     ============================================================ */
+  .hud-stage .minimap { width: 128px; height: 128px; }
+  .hud-stage .minimap-label { top: 38px; }
+  .hud-stage .hud-icon { position: absolute; right: 22px; top: 20px; z-index: 3; }
+  .crosshair {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    transform: translate(-50%, -50%);
+    z-index: 3;
+    pointer-events: none;
+  }
+  .crosshair::before, .crosshair::after {
+    content: "";
+    position: absolute;
+    background: rgba(241, 233, 216, 0.72);
+  }
+  .crosshair::before { left: 6px; top: 0; width: 1px; height: 14px; }
+  .crosshair::after { left: 0; top: 6px; width: 14px; height: 1px; }
+  .hud-controls {
+    position: absolute;
+    left: 22px;
+    bottom: 22px;
+    z-index: 3;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--vn-color-text-muted);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+  }
+  .hud-controls b { color: var(--vn-color-text); font-weight: 500; }
+  .hud-stage .quick-chip { bottom: 22px; }
+
+  /* ============================================================
+     00 设计 Token 文档页
+     ============================================================ */
+  .token-doc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .token-block { padding: 22px 24px; border: 1px solid var(--vn-color-line); background: var(--vn-color-ink-900); }
+  .token-block--wide { grid-column: 1 / -1; }
+  .token-block h3 { font-family: var(--vn-font-serif); font-size: 16px; font-weight: 500; letter-spacing: 0.1em; color: var(--vn-color-text-strong); }
+  .token-block > p { margin-top: 6px; font-size: 12px; color: var(--vn-color-text-muted); }
+  .swatches { margin-top: 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .swatch { border: 1px solid var(--vn-color-line); }
+  .swatch i { display: block; height: 52px; }
+  .swatch div { padding: 7px 8px; font-size: 10px; line-height: 1.5; color: var(--vn-color-text-muted); }
+  .swatch b { display: block; font-family: var(--vn-font-display); font-weight: 400; font-size: 11px; letter-spacing: 0.04em; color: var(--vn-color-text); }
+  .type-specimens { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .type-row { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding-bottom: 10px; border-bottom: 1px solid var(--vn-color-line); }
+  .type-row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .type-row .meta { flex: none; width: 150px; font-family: var(--vn-font-display); font-size: 10px; letter-spacing: 0.1em; color: var(--vn-color-text-muted); }
+  .type-serif { font-family: var(--vn-font-serif); font-size: 26px; letter-spacing: 0.08em; color: var(--vn-color-text-strong); }
+  .type-didone { font-family: var(--vn-font-display); font-size: 28px; letter-spacing: 0.04em; color: var(--vn-color-text-strong); }
+  .type-sans { font-family: var(--vn-font-sans); font-size: 15px; line-height: 1.7; color: var(--vn-color-text); }
+  .type-label { font-family: var(--vn-font-display); font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--vn-color-accent); }
+  .scale-row { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .scale-item { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--vn-color-text-muted); }
+  .scale-item span { width: 82px; font-family: var(--vn-font-display); letter-spacing: 0.08em; }
+  .scale-item i { display: block; height: 10px; background: var(--vn-color-ink-600); border-left: 2px solid var(--vn-color-accent); }
+  .shape-row { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .shape-demo { display: inline-flex; align-items: center; justify-content: center; padding: 10px 16px; border: 1px solid var(--vn-color-line-strong); font-size: 11px; color: var(--vn-color-text); }
+  .shape-demo--cut { clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%); background: var(--vn-color-accent); color: var(--vn-color-accent-ink); border: 0; font-weight: 600; }
+  .shape-demo--hud { border-radius: var(--vn-radius-hud); }
+  .motion-row { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 18px; font-size: 11px; color: var(--vn-color-text-muted); }
+  .motion-row b { display: block; font-family: var(--vn-font-display); font-weight: 400; font-size: 14px; color: var(--vn-color-text); }
+  .map-table { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 12px; }
+  .map-table th, .map-table td { padding: 8px 10px; border-bottom: 1px solid var(--vn-color-line); text-align: left; vertical-align: top; }
+  .map-table th { font-weight: 500; color: var(--vn-color-text-muted); font-size: 11px; letter-spacing: 0.08em; }
+  .map-table td { color: var(--vn-color-text); }
+  .map-table td:first-child { white-space: nowrap; color: var(--vn-color-text-strong); }
+  .map-table .accent { color: var(--vn-color-accent-strong); }
+
+  @media (max-width: 960px) {
+    .token-doc { grid-template-columns: 1fr; }
+    .login-stage { grid-template-columns: 1fr; }
+    .login-cover { display: none; }
+    .fragment-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .location-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-brand">
+      <strong>阶段六 · 静态稿预览</strong>
+      <span>STEP 0 / NOT PRODUCTION CODE</span>
+    </div>
+    <nav class="demo-tabs" role="tablist" aria-label="静态稿切换">
+      <button class="demo-tab" role="tab" aria-selected="false" data-target="tokens">设计 Token</button>
+      <button class="demo-tab" role="tab" aria-selected="true" data-target="login">登录</button>
+      <button class="demo-tab" role="tab" aria-selected="false" data-target="gallery">图鉴</button>
+      <button class="demo-tab" role="tab" aria-selected="false" data-target="dialogue">对话</button>
+      <button class="demo-tab" role="tab" aria-selected="false" data-target="menu">菜单</button>
+      <button class="demo-tab" role="tab" aria-selected="false" data-target="hud">漫游 HUD</button>
+    </nav>
+  </header>
+
+  <main class="demo-main">
+    <!-- ================= 00 Token ================= -->
+    <section class="screen" id="screen-tokens" aria-label="设计 Token">
+      <div class="screen-head">
+        <div>
+          <h2 class="screen-title">统一设计 Token</h2>
+          <p class="screen-sub">一套颜色 / 字体 / 间距 / 形状 / 动效，同时支撑「档案册」与「极简情境」两种风格。仅借鉴风格规则，不引入游戏素材与官方字体。</p>
+        </div>
+      </div>
+      <div class="token-doc">
+        <div class="token-block token-block--wide">
+          <h3>颜色 · Color</h3>
+          <p>单一强调色为铜橙；档案册用深底 + 米纸，HUD 直接叠在 3D 场景上，只用细线与小号标签，不做重卡片。</p>
+          <div class="swatches">
+            <div class="swatch"><i style="background:#0a0b0d"></i><div><b>--vn-color-ink-950</b>#0a0b0d 深底</div></div>
+            <div class="swatch"><i style="background:#101215"></i><div><b>--vn-color-ink-900</b>#101215 面板</div></div>
+            <div class="swatch"><i style="background:#171a1e"></i><div><b>--vn-color-ink-800</b>#171a1e 次面板</div></div>
+            <div class="swatch"><i style="background:#23272c"></i><div><b>--vn-color-ink-700</b>#23272c 分隔</div></div>
+            <div class="swatch"><i style="background:#f4eee0"></i><div><b>--vn-color-paper-50</b>#f4eee0 高亮纸</div></div>
+            <div class="swatch"><i style="background:#ebe2ce"></i><div><b>--vn-color-paper-100</b>#ebe2ce 主纸面</div></div>
+            <div class="swatch"><i style="background:#ddd0b4"></i><div><b>--vn-color-paper-200</b>#ddd0b4 旧纸</div></div>
+            <div class="swatch"><i style="background:#c9b995"></i><div><b>--vn-color-paper-300</b>#c9b995 纸边</div></div>
+            <div class="swatch"><i style="background:#26211a"></i><div><b>--vn-color-paper-ink</b>#26211a 纸上正文</div></div>
+            <div class="swatch"><i style="background:#f1e9d8"></i><div><b>--vn-color-text-strong</b>#f1e9d8 深底强调</div></div>
+            <div class="swatch"><i style="background:#d9d1c0"></i><div><b>--vn-color-text</b>#d9d1c0 深底正文</div></div>
+            <div class="swatch"><i style="background:#8f8878"></i><div><b>--vn-color-text-muted</b>#8f8878 弱化</div></div>
+            <div class="swatch"><i style="background:#c2653c"></i><div><b>--vn-color-accent</b>#c2653c 强调色</div></div>
+            <div class="swatch"><i style="background:#d8794c"></i><div><b>--vn-color-accent-strong</b>#d8794c 悬停</div></div>
+            <div class="swatch"><i style="background:#c05a50"></i><div><b>--vn-color-danger</b>#c05a50 仅错误态</div></div>
+            <div class="swatch"><i style="background:rgba(194,101,60,.16)"></i><div><b>--vn-color-accent-soft</b>16% 强调底</div></div>
+          </div>
+        </div>
+
+        <div class="token-block">
+          <h3>字体 · Type</h3>
+          <p>本地系统字体栈，离线可用；不加载外部字体文件。</p>
+          <div class="type-specimens">
+            <div class="type-row"><span class="meta">--vn-font-serif · 标题</span><span class="type-serif">校园回忆档案</span></div>
+            <div class="type-row"><span class="meta">--vn-font-display · 数字/标签</span><span class="type-didone">01 / 05 · EST. 2026</span></div>
+            <div class="type-row"><span class="meta">--vn-font-sans · 正文/HUD</span><span class="type-sans">软木板上钉着一张褪色的社团海报，油墨在潮气里晕开。</span></div>
+            <div class="type-row"><span class="meta">eyebrow · 小号标签</span><span class="type-label">Campus Memory Archive</span></div>
+          </div>
+        </div>
+
+        <div class="token-block">
+          <h3>间距 · Spacing</h3>
+          <p>4px 基准；紧凑界面用 1–4，面板留白用 5–7。</p>
+          <div class="scale-row">
+            <div class="scale-item"><span>space-1</span><i style="width:4px"></i>4px</div>
+            <div class="scale-item"><span>space-2</span><i style="width:8px"></i>8px</div>
+            <div class="scale-item"><span>space-3</span><i style="width:12px"></i>12px</div>
+            <div class="scale-item"><span>space-4</span><i style="width:16px"></i>16px</div>
+            <div class="scale-item"><span>space-5</span><i style="width:24px"></i>24px</div>
+            <div class="scale-item"><span>space-6</span><i style="width:32px"></i>32px</div>
+            <div class="scale-item"><span>space-7</span><i style="width:48px"></i>48px</div>
+            <div class="scale-item"><span>space-8</span><i style="width:64px"></i>64px</div>
+          </div>
+        </div>
+
+        <div class="token-block">
+          <h3>形状与动效 · Shape & Motion</h3>
+          <p>档案册用直角/切角，HUD 用细线胶囊；动效短、无弹跳。</p>
+          <div class="shape-row">
+            <span class="shape-demo" style="border-radius:2px">--vn-radius-archive 2px</span>
+            <span class="shape-demo shape-demo--cut">切角 --vn-cut 12px</span>
+            <span class="shape-demo shape-demo--hud">HUD 胶囊 999px</span>
+          </div>
+          <div class="motion-row">
+            <div><b>120ms</b>悬停 / 按压</div>
+            <div><b>180ms</b>面板淡入 / 切换</div>
+            <div><b>240ms</b>场景过渡（上限）</div>
+            <div><b>ease-out</b>无弹跳 / 无缩放回弹</div>
+          </div>
+        </div>
+
+        <div class="token-block token-block--wide">
+          <h3>风格映射 · 同一世界观</h3>
+          <table class="map-table">
+            <thead>
+              <tr><th>界面</th><th>风格</th><th>token 用法</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>登录</td><td>档案册封面（深底 + 米纸表单）</td><td>深底 ink-950；米纸 paper-100；宋体大标题；Didone 编号；铜橙主按钮与切角</td></tr>
+              <tr><td>图鉴</td><td>旧纸张卷宗</td><td>paper-100 纸面；paper-ink 正文；已收集高亮纸 + 铜橙编号/印章；未收集虚线灰纸</td></tr>
+              <tr><td>右上菜单</td><td>档案目录抽屉</td><td>米纸抽屉 + 铜橙左边线；主项铜橙文字；兜底“前往”折叠为低对比小号</td></tr>
+              <tr><td>对话</td><td>极简情境提示（Firewatch 风）</td><td>无重卡片；场景上压暗渐变；sans 正文 + 细线选项 + 铜橙序号；短动效</td></tr>
+              <tr><td>漫游 HUD</td><td>轻 HUD（SFU 风）</td><td>左上圆形小地图 + 地点名；底部胶囊情境提示；右上圆形菜单；右下小号图鉴入口</td></tr>
+              <tr><td class="accent">共用</td><td>同一套 token</td><td>颜色、字体、间距、圆角/切角、动效全部来自本页 `:root`；状态色仅 danger 用于错误</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 01 登录 ================= -->
+    <section class="screen is-active" id="screen-login" aria-label="登录静态稿">
+      <div class="screen-head">
+        <div>
+          <h2 class="screen-title">01 · 登录（档案册封面）</h2>
+          <p class="screen-sub">登录后直接进入 3D 校园；此页是未认证时唯一入口。文案、错误码沿用现有登录逻辑。</p>
+        </div>
+      </div>
+      <div class="stage login-stage">
+        <div class="scene scene--desk" aria-hidden="true"></div>
+        <div class="login-cover">
+          <div class="login-cover-top">
+            <div class="login-cover-brand">
+              <strong>校园回忆档案</strong>
+              <span>CAMPUS MEMORY ARCHIVE</span>
+            </div>
+            <span class="login-issue">ISSUE 01 / 2026</span>
+          </div>
+
+          <div class="login-hero">
+            <span class="eyebrow">Archive of Campus Days</span>
+            <h1 class="login-title">走回那年夏天<br>把旧档案翻开<small>3D VISUAL NOVEL · FIRST PERSON</small></h1>
+            <p class="login-tagline">三处旧地、五件遗落的碎片，等你重新编号归卷。登录后直接走进 3D 校园，在门口推开每一段被尘封的回忆。</p>
+            <div class="login-vertical" aria-hidden="true">ARCHIVE OF CAMPUS DAYS</div>
+          </div>
+
+          <div class="login-meta">
+            <span><b>03</b>地点</span>
+            <span><b>05</b>碎片</span>
+            <span><b>30</b>剧情节点</span>
+            <span><b>02</b>结局</span>
+            <span class="dot"></span>
+            <span>v1.0.0 内容 2.2.0</span>
+          </div>
+        </div>
+
+        <div class="login-side">
+          <form class="paper login-card cut-tr" aria-label="登录表单" onsubmit="return false">
+            <span class="eyebrow">Reader Registration</span>
+            <h2>登录档案室</h2>
+            <p class="login-card-sub">使用校内归档账号登记后，即可进入校园漫游与图鉴。</p>
+            <div class="login-form">
+              <label class="field">
+                <span>用户名 / USERNAME</span>
+                <input type="text" name="username" autocomplete="username" placeholder="输入用户名">
+              </label>
+              <label class="field">
+                <span>密码 / PASSWORD</span>
+                <input type="password" name="password" autocomplete="current-password" placeholder="输入密码">
+              </label>
+            </div>
+            <div class="login-actions" style="margin-top:22px">
+              <button type="submit" class="btn-archive btn-archive--primary cut-tr">进入档案 →</button>
+              <button type="button" class="btn-archive btn-archive--ghost">需要帮助</button>
+            </div>
+            <div class="login-note"><i></i>后端已连接</div>
+            <p class="login-foot">档案编号 VN-2.2 · 仅限校内归档账号<br>登录失败时在此显示可读错误与错误码，不静默跳转。</p>
+          </form>
+        </div>
+      </div>
+      <div class="caption">
+        <span><b>主按钮</b> 铜橙 + 切角</span>
+        <span><b>表单</b> 米纸 + 下划线输入</span>
+        <span><b>背景</b> 纯 CSS 旧纸/夜色，无外部图片</span>
+        <span><b>数字</b> 来自 v1.0.0 真实内容</span>
+      </div>
+    </section>
+
+    <!-- ================= 02 图鉴 ================= -->
+    <section class="screen" id="screen-gallery" aria-label="图鉴静态稿">
+      <div class="screen-head">
+        <div>
+          <h2 class="screen-title">02 · 图鉴（旧纸张卷宗）</h2>
+          <p class="screen-sub">原大厅的碎片图鉴与地点探索进度并入此面板；阶段六按 4 地点展示（校园 + 三室内）。</p>
+        </div>
+      </div>
+      <div class="stage gallery-stage">
+        <div class="scene scene--desk" aria-hidden="true"></div>
+        <div class="paper gallery-sheet cut-tr">
+          <div class="gallery-top">
+            <div>
+              <span class="eyebrow">Fragment Dossier</span>
+              <h2 class="gallery-title">回忆碎片图鉴</h2>
+            </div>
+            <div class="gallery-meta">
+              <span>档案号<b>VN-2.2</b></span>
+              <span class="accent">已收集<b>3 / 5</b></span>
+              <span>已到访<b>4 / 4</b></span>
+              <span>触发区<b>5 / 6</b></span>
+            </div>
+          </div>
+          <div class="gallery-progress">
+            <span>收集进度</span>
+            <div class="track"><i></i></div>
+            <span>3 / 5 · 真结局需 ≥ 4 枚</span>
+          </div>
+
+          <div class="section-label">碎片卷宗 <small>FRAGMENTS</small></div>
+          <div class="fragment-grid">
+            <article class="fragment-card fragment-card--collected">
+              <div class="fragment-card-head"><span>01</span><span class="stamp">已归档</span></div>
+              <h3>褪色社团海报</h3>
+              <p>边缘被胶带反复修补的招新海报，角落留着一行铅笔字。</p>
+              <div class="fragment-card-foot"><span>来源</span><b>图书馆</b></div>
+            </article>
+            <article class="fragment-card fragment-card--collected">
+              <div class="fragment-card-head"><span>02</span><span class="stamp">已归档</span></div>
+              <h3>半块粉笔与字条</h3>
+              <p>夹在讲义里的折角纸条，写着某个夏夜的集合时间。</p>
+              <div class="fragment-card-foot"><span>来源</span><b>旧教学楼</b></div>
+            </article>
+            <article class="fragment-card fragment-card--locked">
+              <div class="fragment-card-head"><span>03</span><span>未归档</span></div>
+              <h3>未收集</h3>
+              <div class="locked-lines" aria-hidden="true"><i></i><i></i><i></i></div>
+              <p>继续探索校园以解锁这段回忆。</p>
+              <div class="fragment-card-foot"><span>来源</span><b>旧教学楼</b></div>
+            </article>
+            <article class="fragment-card fragment-card--collected">
+              <div class="fragment-card-head"><span>04</span><span class="stamp">已归档</span></div>
+              <h3>磨损的磁带盒</h3>
+              <p>外壳贴着手写歌单，磁带轴上还缠着几厘米透明胶。</p>
+              <div class="fragment-card-foot"><span>来源</span><b>天台</b></div>
+            </article>
+            <article class="fragment-card fragment-card--locked">
+              <div class="fragment-card-head"><span>05</span><span>未归档</span></div>
+              <h3>未收集</h3>
+              <div class="locked-lines" aria-hidden="true"><i></i><i></i><i></i></div>
+              <p>继续探索校园以解锁这段回忆。</p>
+              <div class="fragment-card-foot"><span>来源</span><b>天台</b></div>
+            </article>
+          </div>
+
+          <div class="section-label">地点探索 <small>LOCATIONS · 04</small></div>
+          <div class="location-grid">
+            <div class="location-card location-card--campus">
+              <div class="location-card-head"><strong>校园</strong><span>loc_campus · 已到访</span></div>
+              <div class="location-zones">
+                <span class="done">查看校园公告栏</span>
+              </div>
+            </div>
+            <div class="location-card">
+              <div class="location-card-head"><strong>图书馆</strong><span>loc_library · 已到访</span></div>
+              <div class="location-zones">
+                <span class="done">查看公告栏</span>
+              </div>
+            </div>
+            <div class="location-card">
+              <div class="location-card-head"><strong>旧教学楼</strong><span>loc_old_building · 已到访</span></div>
+              <div class="location-zones">
+                <span class="done">走近黑板</span>
+                <span class="done">检查储物柜</span>
+              </div>
+            </div>
+            <div class="location-card">
+              <div class="location-card-head"><strong>天台</strong><span>loc_rooftop · 已到访</span></div>
+              <div class="location-zones">
+                <span class="done">翻看水箱旁的纸箱</span>
+                <span class="todo">望向围栏缝隙</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="gallery-foot">
+            <span>编号与来源来自真实接口数据（progress），未收集项只显示占位不泄露文案。</span>
+            <span><kbd>Esc</kbd>返回校园 · 刷新图鉴</span>
+          </div>
+        </div>
+      </div>
+      <div class="caption">
+        <span><b>4 地点</b> 校园 + 三室内</span>
+        <span><b>已收集</b> 高亮纸 + 铜橙编号/印章</span>
+        <span><b>未收集</b> 虚线灰纸，不泄露碎片文案</span>
+        <span><b>失败态</b> 保留现有错误码/requestId 与重试</span>
+      </div>
+    </section>
+
+    <!-- ================= 03 对话 ================= -->
+    <section class="screen" id="screen-dialogue" aria-label="对话静态稿">
+      <div class="screen-head">
+        <div>
+          <h2 class="screen-title">03 · 对话（极简情境提示）</h2>
+          <p class="screen-sub">Firewatch 风：不加厚重卡片，文本直接压在压暗的场景上；选项用细线与序号，保留现有选项/错误/碎片逻辑。</p>
+        </div>
+      </div>
+      <div class="stage dialogue-stage">
+        <div class="scene" aria-hidden="true">
+          <div class="skyline skyline--library"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="dialogue-scene-tint" aria-hidden="true"></div>
+        <div class="scene-topbar">
+          <div class="scene-loc">
+            <b>图书馆</b><i></i><span>公告栏</span><small>NODE 01 / 03</small>
+          </div>
+          <button type="button" class="hud-icon" aria-label="菜单">≡</button>
+        </div>
+        <div class="dialogue-wrap">
+          <div class="dialogue">
+            <div class="dialogue-meta">
+              <span class="accent">回忆片段</span>
+              <span class="line"></span>
+              <span>午后 · 公告栏前</span>
+            </div>
+            <p class="dialogue-text">软木板上钉着一张褪色的社团海报，油墨在潮气里晕开，只有角落的铅笔字还勉强能辨认。</p>
+            <div class="dialogue-choices" role="list">
+              <button type="button" class="dialogue-choice" role="listitem">
+                <span class="dialogue-choice-index">01</span>
+                <span>凑近辨认海报上的铅笔字</span>
+                <span class="dialogue-choice-arrow">→</span>
+              </button>
+              <button type="button" class="dialogue-choice" role="listitem">
+                <span class="dialogue-choice-index">02</span>
+                <span>先看一眼压在底下的便签</span>
+                <span class="dialogue-choice-arrow">→</span>
+              </button>
+            </div>
+            <div class="dialogue-foot">
+              <span class="fragment-chip"><i></i>碎片 0 / 5</span>
+              <span><kbd>点击</kbd>选择 · 请求中选项置灰</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">
+        <span><b>无重卡片</b> 仅底部压暗渐变</span>
+        <span><b>正文</b> 大号 sans，可读性优先</span>
+        <span><b>选项</b> 细线 + 序号，悬停铜橙</span>
+        <span><b>碎片提示/结局</b> 沿用同一视觉语言</span>
+      </div>
+    </section>
+
+    <!-- ================= 04 菜单 ================= -->
+    <section class="screen" id="screen-menu" aria-label="菜单静态稿">
+      <div class="screen-head">
+        <div>
+          <h2 class="screen-title">04 · 右上菜单（档案目录抽屉）</h2>
+          <p class="screen-sub">新游戏/继续/图鉴/地图/设置/退出收进右上菜单；兜底“前往”折叠为低对比小号。可切换查看未开局只读预览态。</p>
+        </div>
+        <div class="variant-switch" role="group" aria-label="菜单状态切换">
+          <button type="button" data-menu-variant="active" aria-pressed="true">有进行中存档</button>
+          <button type="button" data-menu-variant="preview" aria-pressed="false">预览模式（无存档）</button>
+        </div>
+      </div>
+      <div class="stage menu-stage" data-variant="active">
+        <div class="scene" aria-hidden="true">
+          <div class="skyline"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="menu-scene-hud">
+          <div class="minimap" aria-hidden="true">
+            <svg viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="59" fill="rgba(10,11,13,0.5)" stroke="rgba(241,233,216,0.24)"/>
+              <path d="M0 78 H120 M44 0 V120" stroke="rgba(241,233,216,0.1)" stroke-width="1"/>
+              <rect x="20" y="38" width="22" height="16" fill="rgba(241,233,216,0.16)"/>
+              <rect x="74" y="26" width="24" height="20" fill="rgba(241,233,216,0.16)"/>
+              <rect x="70" y="74" width="28" height="18" fill="rgba(241,233,216,0.16)"/>
+              <circle cx="31" cy="46" r="2" fill="#c2653c"/>
+              <circle cx="86" cy="36" r="2" fill="#c2653c"/>
+              <circle cx="84" cy="83" r="2" fill="#c2653c"/>
+              <polygon points="58,54 64,74 58,70 52,74" fill="#f1e9d8"/>
+              <text x="60" y="17" text-anchor="middle" font-size="8" fill="#8f8878" font-family="Didot, serif">N</text>
+            </svg>
+          </div>
+          <div class="minimap-label">
+            <strong>校园 · 中央广场</strong>
+            <span>LOC_CAMPUS · 已探索 1 / 4</span>
+          </div>
+          <button type="button" class="hud-icon" aria-label="菜单">≡</button>
+          <div class="context-prompt only-active"><kbd>E</kbd>进入图书馆</div>
+          <div class="context-prompt context-prompt--disabled only-preview"><kbd>E</kbd>预览模式 · 交互已禁用</div>
+          <div class="quick-chip">图鉴 2 / 5</div>
+        </div>
+
+        <aside class="paper menu-drawer cut-tr" aria-label="右上菜单">
+          <div class="menu-head">
+            <div>
+              <span class="eyebrow">Archive Index</span>
+              <h2>档案目录</h2>
+            </div>
+            <button type="button" class="close" aria-label="关闭菜单">×</button>
+          </div>
+          <div class="menu-user">
+            <span>档案员 <b>demo_player</b></span>
+            <span>v1.0.0 · 内容 2.2.0</span>
+          </div>
+          <div class="menu-status">
+            <span class="only-active">进行中 · <b>图书馆</b> · version 12<br>当前无待处理对话，可继续漫游。</span>
+            <span class="only-preview">预览模式 · <b>尚未开局</b><br>可自由走校园，不写存档；开始新游戏后可探索。</span>
+          </div>
+          <nav class="menu-nav" aria-label="主菜单">
+            <button type="button" class="menu-item menu-item--primary btn-continue"><span class="menu-item-index">01</span>继续游戏<span class="tag">CONTINUE</span></button>
+            <button type="button" class="menu-item menu-item--primary"><span class="menu-item-index">02</span>开始新游戏<span class="tag">NEW</span></button>
+            <button type="button" class="menu-item"><span class="menu-item-index">03</span>图鉴 · 回忆碎片<span class="tag">2 / 5</span></button>
+            <button type="button" class="menu-item"><span class="menu-item-index">04</span>地图<span class="tag">M</span></button>
+            <button type="button" class="menu-item"><span class="menu-item-index">05</span>设置<span class="tag">画质 / 音量</span></button>
+            <button type="button" class="menu-item"><span class="menu-item-index">06</span>退出登录<span class="tag">LOGOUT</span></button>
+          </nav>
+          <details class="menu-fallback">
+            <summary>快捷切换（备用）</summary>
+            <p class="fallback-note">无鼠标或视角异常时使用；主要入口仍是走到门口按 E。</p>
+            <div class="fallback-links">
+              <button type="button">图书馆</button>
+              <button type="button">旧教学楼</button>
+              <button type="button">天台</button>
+            </div>
+          </details>
+          <div class="menu-foot"><span>NIGHT ARCHIVE</span><span>ESC 关闭</span></div>
+        </aside>
+      </div>
+      <div class="caption">
+        <span><b>主入口</b> 门口按 E；菜单只做兜底</span>
+        <span><b>预览模式</b> 不写状态、portal/触发区禁用</span>
+        <span><b>兜底前往</b> 折叠 + 低对比小号</span>
+        <span><b>菜单/图鉴</b> 与登录同一档案册语言</span>
+      </div>
+    </section>
+
+    <!-- ================= 05 漫游 HUD ================= -->
+    <section class="screen" id="screen-hud" aria-label="漫游 HUD 静态稿">
+      <div class="screen-head">
+        <div>
+          <h2 class="screen-title">05 · 漫游 HUD（大场景 + 轻 HUD）</h2>
+          <p class="screen-sub">第一人称先上线；HUD 布局第一/第三人称共用。小地图数据来自后端布局，不手写第二套坐标。</p>
+        </div>
+      </div>
+      <div class="stage hud-stage">
+        <div class="scene" aria-hidden="true">
+          <div class="skyline"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="dialogue-scene-tint" aria-hidden="true"></div>
+        <div class="minimap" aria-hidden="true">
+          <svg viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="59" fill="rgba(10,11,13,0.5)" stroke="rgba(241,233,216,0.24)"/>
+            <path d="M0 78 H120 M44 0 V120" stroke="rgba(241,233,216,0.1)" stroke-width="1"/>
+            <rect x="20" y="38" width="22" height="16" fill="rgba(241,233,216,0.16)"/>
+            <rect x="74" y="26" width="24" height="20" fill="rgba(241,233,216,0.16)"/>
+            <rect x="70" y="74" width="28" height="18" fill="rgba(241,233,216,0.16)"/>
+            <circle cx="31" cy="46" r="2" fill="#c2653c"/>
+            <circle cx="86" cy="36" r="2" fill="#c2653c"/>
+            <circle cx="84" cy="83" r="2" fill="#c2653c"/>
+            <polygon points="58,54 64,74 58,70 52,74" fill="#f1e9d8"/>
+            <text x="60" y="17" text-anchor="middle" font-size="8" fill="#8f8878" font-family="Didot, serif">N</text>
+          </svg>
+        </div>
+        <div class="minimap-label">
+          <strong>校园 · 中央广场</strong>
+          <span>LOC_CAMPUS · 已探索 1 / 4</span>
+        </div>
+        <button type="button" class="hud-icon" aria-label="菜单">≡</button>
+        <div class="crosshair" aria-hidden="true"></div>
+        <div class="context-prompt"><kbd>E</kbd>进入图书馆</div>
+        <div class="hud-controls"><b>WASD</b> 移动 · <b>Shift</b> 奔跑 · <b>M</b> 地图 · <b>V</b> 视角（预留）</div>
+        <div class="quick-chip">图鉴 2 / 5</div>
+      </div>
+      <div class="caption">
+        <span><b>左上</b> 圆形小地图 + 地点名</span>
+        <span><b>底部</b> 情境提示胶囊（仅交互范围内显示）</span>
+        <span><b>右上/右下</b> 菜单与图鉴快捷入口</span>
+        <span><b>无重面板</b> 不遮挡 3D 画面</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('.demo-tab'));
+      var screens = Array.prototype.slice.call(document.querySelectorAll('.screen'));
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var target = tab.getAttribute('data-target');
+          tabs.forEach(function (item) {
+            item.setAttribute('aria-selected', item === tab ? 'true' : 'false');
+          });
+          screens.forEach(function (screen) {
+            screen.classList.toggle('is-active', screen.id === 'screen-' + target);
+          });
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        });
+      });
+
+      var menuStage = document.querySelector('.menu-stage');
+      var variantButtons = Array.prototype.slice.call(document.querySelectorAll('[data-menu-variant]'));
+      variantButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+          var variant = button.getAttribute('data-menu-variant');
+          if (menuStage) {
+            menuStage.setAttribute('data-variant', variant);
+          }
+          variantButtons.forEach(function (item) {
+            item.setAttribute('aria-pressed', item === button ? 'true' : 'false');
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
