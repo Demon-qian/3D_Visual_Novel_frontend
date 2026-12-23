@@ -10,7 +10,7 @@
      - 单一强调色：铜橙；其余只用墨色 / 米纸 / 中性灰
      - 字体：本地系统字体栈，不引入外部字体或游戏素材
      - 风格 A 档案册（登录/图鉴/菜单）：宋体标题 + Didone 数字 + 米纸 + 切角
-     - 风格 B 极简情境（对话/漫游 HUD）：无重卡片 + 细线 + 小号标签 + 短动效
+     - 风格 B 极简情境（对话/漫游 HUD）：轻对话框（半透明/淡入）+ 细线 + 小号标签 + 短动效
      ============================================================ */
   :root {
     /* 墨色 / 深底 */
@@ -499,20 +499,47 @@
     z-index: 3;
     padding: 0 clamp(28px, 7vw, 110px) clamp(28px, 5vh, 52px);
   }
-  .dialogue { max-width: 880px; }
+  /* 轻对话框：淡入、半透明、细线描边，不抢场景视野；左侧铜橙细线承接档案册语言 */
+  .dialogue {
+    position: relative;
+    max-width: 880px;
+    padding: 18px 26px 16px 30px;
+    border: 1px solid rgba(241, 233, 216, 0.16);
+    background: linear-gradient(180deg, rgba(10, 11, 13, 0.46), rgba(10, 11, 13, 0.68));
+    backdrop-filter: blur(3px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+    animation: vn-dialogue-in var(--vn-motion-slow) var(--vn-ease) both;
+  }
+  .dialogue::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--vn-color-accent);
+    opacity: 0.7;
+  }
+  @keyframes vn-dialogue-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dialogue { animation: none; }
+  }
   .dialogue-meta { display: flex; align-items: center; gap: 14px; font-size: 11px; letter-spacing: 0.18em; color: var(--vn-color-text-muted); }
   .dialogue-meta .accent { color: var(--vn-color-accent-strong); }
   .dialogue-meta .line { width: 32px; height: 1px; background: var(--vn-color-accent); }
   .dialogue-text {
-    margin-top: 14px;
+    margin-top: 10px;
     max-width: 30em;
-    font-size: clamp(19px, 2vw, 27px);
+    font-size: clamp(18px, 1.9vw, 25px);
     line-height: 1.75;
     letter-spacing: 0.02em;
     color: var(--vn-color-text-strong);
-    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
   }
-  .dialogue-choices { margin-top: 24px; max-width: 660px; display: flex; flex-direction: column; }
+  .dialogue-choices { margin-top: 16px; max-width: 660px; display: flex; flex-direction: column; }
   .dialogue-choice {
     display: flex;
     align-items: center;
@@ -876,7 +903,7 @@
               <tr><td>登录</td><td>档案册封面（深底 + 米纸表单）</td><td>深底 ink-950；米纸 paper-100；宋体大标题；Didone 编号；铜橙主按钮与切角</td></tr>
               <tr><td>图鉴</td><td>旧纸张卷宗</td><td>paper-100 纸面；paper-ink 正文；已收集高亮纸 + 铜橙编号/印章；未收集虚线灰纸</td></tr>
               <tr><td>右上菜单</td><td>档案目录抽屉</td><td>米纸抽屉 + 铜橙左边线；主项铜橙文字；兜底“前往”折叠为低对比小号</td></tr>
-              <tr><td>对话</td><td>极简情境提示（Firewatch 风）</td><td>无重卡片；场景上压暗渐变；sans 正文 + 细线选项 + 铜橙序号；短动效</td></tr>
+              <tr><td>对话</td><td>极简情境 + 轻对话框（Firewatch 风）</td><td>半透明轻对话框（淡入 240ms、铜橙左细线、不抢视野）；场景压暗渐变；sans 正文 + 细线选项 + 铜橙序号</td></tr>
               <tr><td>漫游 HUD</td><td>轻 HUD（SFU 风）</td><td>左上圆形小地图 + 地点名；底部胶囊情境提示；右上圆形菜单；右下小号图鉴入口</td></tr>
               <tr><td class="accent">共用</td><td>同一套 token</td><td>颜色、字体、间距、圆角/切角、动效全部来自本页 `:root`；状态色仅 danger 用于错误</td></tr>
             </tbody>
@@ -1066,8 +1093,8 @@
     <section class="screen" id="screen-dialogue" aria-label="对话静态稿">
       <div class="screen-head">
         <div>
-          <h2 class="screen-title">03 · 对话（极简情境提示）</h2>
-          <p class="screen-sub">Firewatch 风：不加厚重卡片，文本直接压在压暗的场景上；选项用细线与序号，保留现有选项/错误/碎片逻辑。</p>
+          <h2 class="screen-title">03 · 对话（极简情境 + 轻对话框）</h2>
+          <p class="screen-sub">Firewatch 的克制 + 视觉小说的代入感：淡入的半透明轻对话框压在半透明场景上，铜橙细线承接档案册语言；选项仍用细线与序号，保留现有选项/错误/碎片逻辑。</p>
         </div>
       </div>
       <div class="stage dialogue-stage">
@@ -1109,10 +1136,11 @@
         </div>
       </div>
       <div class="caption">
-        <span><b>无重卡片</b> 仅底部压暗渐变</span>
+        <span><b>轻对话框</b> 半透明 + 淡入 240ms + 不抢视野</span>
+        <span><b>左细线</b> 2px 铜橙，呼应档案册</span>
         <span><b>正文</b> 大号 sans，可读性优先</span>
         <span><b>选项</b> 细线 + 序号，悬停铜橙</span>
-        <span><b>碎片提示/结局</b> 沿用同一视觉语言</span>
+        <span><b>减少动态</b> prefers-reduced-motion 时取消淡入</span>
       </div>
     </section>
 
