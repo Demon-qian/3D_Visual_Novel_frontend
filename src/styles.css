@@ -93,6 +93,19 @@ body {
 }
 
 /* 阶段六 UI 改版共用样式：档案册（登录/图鉴/结局）与轻对话框（对话） */
+/* 全局全视口页面规范：主页面默认以视口为布局基础，不再被居中窄容器包裹 */
+.vn-page {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.vn-page-pad {
+  padding-inline: clamp(20px, 4.5vw, 72px);
+  padding-block: clamp(20px, 4vh, 48px);
+}
+
 .vn-paper {
   color: var(--vn-color-paper-ink);
   background-color: var(--vn-color-paper-100);

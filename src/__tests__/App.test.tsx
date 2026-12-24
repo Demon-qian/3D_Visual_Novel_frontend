@@ -143,14 +143,21 @@ describe('App', () => {
 
     const main = await screen.findByRole('main', { name: '游戏主界面' });
     expect(main.className).toContain('min-h-screen');
+    expect(main.className).toContain('w-screen');
+    expect(main.className).not.toContain('max-w');
     expect(container.innerHTML).not.toContain('PROJECT BASELINE');
     expect(container.innerHTML).not.toContain('工程底座已就绪');
     expect(container.innerHTML).not.toContain('max-w-5xl');
+    expect(container.innerHTML).not.toContain('max-w-[1120px]');
     expect(container.innerHTML).not.toContain('bg-slate-900');
-    // 已登录应直接进入对话面板（当前存档停在 node_library_01）
+    // 已登录应直接进入对话面板（当前存档停在 node_library_01），且对话页为全视口布局
     expect(
       screen.getByText('公告栏上贴着一张褪色的社团招新海报。'),
     ).toBeTruthy();
+    const dialogue = screen.getByRole('region', { name: '对话' });
+    expect(dialogue.className).toContain('vn-page');
+    expect(dialogue.className).not.toContain('rounded-[10px]');
+    expect(dialogue.className).not.toContain('mt-6');
   });
 
   it('shows a readable session bootstrap error', async () => {

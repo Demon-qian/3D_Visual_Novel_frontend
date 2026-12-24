@@ -246,7 +246,7 @@ export function MapOverlay({
         }
       }}
     >
-      <div className="vn-paper vn-cut-tr relative flex max-h-full w-full max-w-[980px] flex-col overflow-auto p-6 sm:p-8">
+      <div className="vn-paper vn-cut-tr relative flex max-h-full w-full max-w-[min(1440px,100%)] flex-col overflow-auto p-[clamp(16px,2.4vw,36px)]">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--vn-color-paper-line)] pb-3">
           <div>
             <span className="vn-eyebrow">Full Map</span>
@@ -267,7 +267,7 @@ export function MapOverlay({
           </button>
         </div>
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <div className="mt-4 grid flex-1 gap-4 lg:grid-cols-[1.45fr_1fr] xl:gap-6">
           <div>
             <div className="flex items-center justify-between text-[11px] tracking-[0.08em] text-[var(--vn-color-paper-ink-soft)]">
               <span className="font-semibold tracking-[0.12em] text-[var(--vn-color-paper-ink)]">

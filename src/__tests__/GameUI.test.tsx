@@ -408,6 +408,125 @@ describe('game UI', () => {
     );
   });
 
+  it('renders the dialogue page full-viewport with wide text and choices layout', () => {
+    setState({
+      session,
+      mode: 'dialogue',
+      playthrough: playthrough({
+        currentNodeId: 'node_library_01',
+        visibleNode: {
+          id: 'node_library_01',
+          nodeType: 'story',
+          endingType: null,
+          speaker: '旁白',
+          text: '公告栏上贴着褪色的海报。',
+        },
+        visibleChoices: [
+          { id: 'choice_library_01_take', text: '取下纸条', sortOrder: 0 },
+        ],
+      }),
+    });
+    const { container } = render(<App />);
+    const dialogue = screen.getByRole('region', { name: '对话' });
+    expect(dialogue.className).toContain('vn-page');
+    expect(dialogue.className).not.toContain('max-w');
+    // 宽幅剧情区不再限制为 880px 小卡片，宽屏使用左右分栏
+    expect(container.innerHTML).not.toContain('max-w-[880px]');
+    expect(container.innerHTML).not.toContain('max-w-[1120px]');
+    expect(container.innerHTML).toContain('lg:grid-cols-');
+  });
+
+  it('renders the completed-trigger notice full-viewport instead of a centered card', () => {
+    setState({
+      session,
+      mode: 'dialogue',
+      playthrough: playthrough({
+        currentNodeId: null,
+        visibleNode: {
+          id: 'node_building_bb_done',
+          nodeType: 'completed',
+          endingType: null,
+          speaker: null,
+          text: '黑板上的旧痕已被完整记录。',
+        },
+      }),
+      completedNotice: {
+        id: 'node_building_bb_done',
+        nodeType: 'completed',
+        endingType: null,
+        speaker: null,
+        text: '黑板上的旧痕已被完整记录。',
+      },
+    });
+    const { container } = render(<App />);
+    const dialogue = screen.getByRole('region', { name: '对话' });
+    expect(dialogue.className).toContain('vn-page');
+    expect(screen.getByText('黑板上的旧痕已被完整记录。')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '返回漫游' })).toBeTruthy();
+    expect(container.innerHTML).not.toContain('max-w-[720px]');
+    expect(container.innerHTML).not.toContain('max-w-[1120px]');
+  });
+
+  it('renders the ending page full-viewport', () => {
+    setState({
+      session,
+      mode: 'ending',
+      playthrough: playthrough({
+        status: 'ended',
+        endingNodeId: 'ending_library_true',
+        endingType: 'true',
+        visibleNode: {
+          id: 'ending_library_true',
+          nodeType: 'ending',
+          endingType: 'true',
+          speaker: null,
+          text: '你推开了图书馆深处的门。',
+        },
+      }),
+    });
+    const { container } = render(<App />);
+    const ending = screen.getByRole('region', { name: '结局' });
+    expect(ending.className).toContain('vn-page');
+    expect(container.innerHTML).not.toContain('max-w-[720px]');
+    expect(container.innerHTML).not.toContain('max-w-[1120px]');
+  });
+
+  it('renders the lobby/gallery page full-viewport with a responsive page grid', () => {
+    const fragmentProgress = {
+      hasActivePlaythrough: false,
+      playthroughId: null,
+      status: null,
+      currentLocationId: null,
+      collectedFragmentCount: 1,
+      totalFragmentCount: 2,
+      fragments: [
+        { id: 'frag_1', name: '海报', description: '一张旧海报', collected: true, sourceLocationId: 'loc_library' },
+        { id: 'frag_2', name: '粉笔', description: null, collected: false, sourceLocationId: 'loc_library' },
+      ],
+      locations: [
+        { id: 'loc_campus', name: '校园', visited: true, completedZones: 1, totalZones: 1, zones: [] },
+        { id: 'loc_library', name: '图书馆', visited: false, completedZones: 0, totalZones: 1, zones: [] },
+        { id: 'loc_old_building', name: '旧教学楼', visited: false, completedZones: 0, totalZones: 2, zones: [] },
+        { id: 'loc_rooftop', name: '天台', visited: false, completedZones: 0, totalZones: 2, zones: [] },
+      ],
+    } as never;
+    setState({
+      session,
+      mode: 'lobby',
+      playthrough: null,
+      progress: fragmentProgress,
+      progressStatus: 'ready',
+    });
+    const { container } = render(<App />);
+    const lobby = screen.getByRole('region', { name: '大厅' });
+    expect(lobby.className).toContain('vn-page');
+    expect(container.innerHTML).not.toContain('max-w-[1120px]');
+    // 全视口图鉴页使用多列自适应网格（而不是窄面板)
+    expect(container.innerHTML).toContain('xl:grid-cols-4');
+    expect(container.innerHTML).toContain('2xl:grid-cols-5');
+    expect(screen.getByText('碎片图鉴（1 / 2）')).toBeTruthy();
+  });
+
   it('shows the ending and lobby/new-game actions', () => {
     setState({
       session,

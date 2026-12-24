@@ -244,47 +244,53 @@ export default function App() {
     );
   }
 
+  // 所有非 3D 主页面（对话/结局/图鉴回退）共用全视口外壳：不再套居中窄容器。
   return (
     <main
       aria-label="游戏主界面"
-      className="min-h-screen w-full bg-[var(--vn-color-ink-950)] text-[var(--vn-color-text)]"
+      className="relative min-h-screen w-screen overflow-x-hidden bg-[var(--vn-color-ink-950)] text-[var(--vn-color-text)]"
     >
-      <div className="mx-auto min-h-screen w-full max-w-[1120px] px-4 py-4 sm:px-6 sm:py-6">
-        <ErrorBanner />
-
-        {mode === 'lobby' ? (
-          <>
-            {previewStatus === 'error' && previewError ? (
-              <section
-                aria-label="校园预览"
-                className="mt-6 rounded-lg border border-[rgba(192,90,80,0.6)] bg-[rgba(192,90,80,0.14)] p-4 text-xs text-[#f3c9c4]"
-              >
-                <p role="alert">
-                  校园预览加载失败：{previewError.message}（{previewError.code}）
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void loadPreview();
-                  }}
-                  className="mt-2 rounded bg-[var(--vn-color-danger)] px-3 py-1.5 text-xs font-semibold text-[var(--vn-color-accent-ink)]"
-                >
-                  重新加载预览
-                </button>
-              </section>
-            ) : needsPreview ? (
-              <p role="status" className="mt-6 text-xs text-[var(--vn-color-text-muted)]">
-                正在加载校园预览…
-              </p>
-            ) : null}
-            <LobbyPanel />
-          </>
-        ) : mode === 'dialogue' ? (
-          <DialoguePanel />
-        ) : (
-          <EndingPanel />
-        )}
+      <div className="pointer-events-none absolute inset-x-4 top-4 z-30 flex justify-center">
+        <div className="pointer-events-auto w-full max-w-[min(760px,100%)]">
+          <ErrorBanner />
+        </div>
       </div>
+
+      {mode === 'lobby' ? (
+        <div className="relative min-h-screen w-full">
+          <LobbyPanel />
+          {previewStatus === 'error' && previewError ? (
+            <section
+              aria-label="校园预览"
+              className="absolute inset-x-0 bottom-8 z-20 mx-auto w-[min(720px,calc(100%-2rem))] rounded-lg border border-[rgba(192,90,80,0.6)] bg-[rgba(40,18,18,0.94)] p-5 text-sm text-[#f3c9c4] shadow-[0_12px_36px_rgba(0,0,0,0.45)]"
+            >
+              <p role="alert">
+                校园预览加载失败：{previewError.message}（{previewError.code}）
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  void loadPreview();
+                }}
+                className="mt-3 rounded bg-[var(--vn-color-danger)] px-4 py-2 text-xs font-semibold text-[var(--vn-color-accent-ink)]"
+              >
+                重新加载预览
+              </button>
+            </section>
+          ) : needsPreview ? (
+            <p
+              role="status"
+              className="pointer-events-none absolute bottom-8 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.82)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md"
+            >
+              正在加载校园预览…
+            </p>
+          ) : null}
+        </div>
+      ) : mode === 'dialogue' ? (
+        <DialoguePanel />
+      ) : (
+        <EndingPanel />
+      )}
     </main>
   );
 }
