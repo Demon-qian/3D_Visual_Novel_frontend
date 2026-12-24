@@ -160,6 +160,153 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('roaming controller stage six camera and quality', () => {
+  function createStageSixHarness(
+    options: {
+      quality?: 'high' | 'medium' | 'low';
+      cameraMode?: 'first' | 'third';
+    } = {},
+  ) {
+    const canvas = createCanvas();
+    const frames = createFrameDriver();
+    const renderer = {
+      setSize: vi.fn<RendererLike['setSize']>(),
+      setPixelRatio: vi.fn<RendererLike['setPixelRatio']>(),
+      render: vi.fn<RendererLike['render']>(),
+      dispose: vi.fn<RendererLike['dispose']>(),
+      forceContextLoss: vi.fn<NonNullable<RendererLike['forceContextLoss']>>(),
+    };
+    const onCameraModeNotice = vi.fn();
+    const onAudioCue = vi.fn();
+    const onPortalInteract = vi.fn();
+    const onInteract = vi.fn();
+    const controller = new RoamingController({
+      canvas,
+      layout: makeLayout(),
+      handlers: {
+        isPaused: () => false,
+        onActiveZoneChange: vi.fn(),
+        onInteract,
+        onPortalInteract,
+        onCameraModeNotice,
+        onAudioCue,
+      },
+      createRenderer: () => renderer,
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+      ...(options.quality ? { quality: options.quality } : {}),
+      ...(options.cameraMode ? { cameraMode: options.cameraMode } : {}),
+    });
+    controllers.push(controller);
+    return { canvas, frames, renderer, controller, onCameraModeNotice, onAudioCue, onInteract, onPortalInteract };
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'pointerLockElement');
+    Reflect.deleteProperty(document, 'exitPointerLock');
+  });
+
+  it('exposes cameraMode state with a first-person default and a V key placeholder notice', () => {
+    const { controller, onCameraModeNotice } = createStageSixHarness();
+    expect(controller.getCameraMode()).toBe('first');
+
+    pressKey('keydown', 'KeyV');
+    expect(onCameraModeNotice).toHaveBeenCalledTimes(1);
+    expect(onCameraModeNotice.mock.calls[0]?.[0]).toContain('第三人称');
+    // 第三人称尚未实现：实际相机模式保持 first（渲染与触发判定不依赖相机类型）
+    expect(controller.getCameraMode()).toBe('first');
+
+    controller.setCameraMode('third');
+    expect(onCameraModeNotice).toHaveBeenCalledTimes(2);
+    controller.setCameraMode('first');
+    // 切回 first 不再重复提示
+    expect(onCameraModeNotice).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps movement, trigger detection and E interaction independent of camera mode option', () => {
+    const third = createStageSixHarness({ cameraMode: 'third' });
+    setPointerLockElement(third.canvas);
+    pressKey('keydown', 'KeyW');
+    third.frames.run(1000);
+    third.frames.run(1100);
+    expect(third.controller.getPlayerPosition().z).toBeCloseTo(-0.4, 5);
+
+    pressKey('keydown', 'KeyE');
+    expect(third.onInteract).toHaveBeenCalledWith('zone_test');
+  });
+
+  it('applies the quality tier pixel ratio cap', () => {
+    const low = createStageSixHarness({ quality: 'low' });
+    expect(low.renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+
+    const high = createStageSixHarness({ quality: 'high' });
+    const deviceDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+    expect(high.renderer.setPixelRatio).toHaveBeenLastCalledWith(deviceDpr);
+  });
+
+  it('resolves the visual registry entry for the layout', () => {
+    const { controller } = createStageSixHarness();
+    const entry = controller.getVisualEntry();
+    expect(entry.locationId).toBe('loc_test');
+    expect(entry.assetKey).toBeNull();
+  });
+
+  it('emits audio cues for entering a portal and for movement footsteps', () => {
+    const layout = makeLayout({
+      portals: [
+        {
+          id: 'portal_test_exit',
+          bounds: { minX: 2, minY: 0, minZ: 2, maxX: 4, maxY: 2, maxZ: 4 },
+          prompt: '离开测试地点',
+          targetLocationId: 'loc_campus',
+        },
+      ],
+    });
+    const canvas = createCanvas();
+    const frames = createFrameDriver();
+    const onAudioCue = vi.fn();
+    const onPortalInteract = vi.fn();
+    const controller = new RoamingController({
+      canvas,
+      layout,
+      handlers: {
+        isPaused: () => false,
+        onActiveZoneChange: vi.fn(),
+        onInteract: vi.fn(),
+        onPortalInteract,
+        onAudioCue,
+      },
+      createRenderer: () => ({
+        setSize: vi.fn(),
+        setPixelRatio: vi.fn(),
+        render: vi.fn(),
+        dispose: vi.fn(),
+      }),
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+    controllers.push(controller);
+    // spawn 在 zone_test 内：第一帧进入交互目标触发提示音
+    frames.run(1000);
+    expect(onAudioCue).toHaveBeenCalledWith('interact_prompt');
+
+    setPointerLockElement(canvas);
+    pressKey('keydown', 'KeyW');
+    frames.run(1100);
+    frames.run(1200);
+    frames.run(1300);
+    expect(onAudioCue).toHaveBeenCalledWith('footstep');
+  });
+
+  it('disposes scene resources through controller.dispose', () => {
+    const { controller, renderer, frames } = createStageSixHarness({ quality: 'low' });
+    controller.dispose();
+    expect(renderer.forceContextLoss).toHaveBeenCalledTimes(1);
+    expect(renderer.dispose).toHaveBeenCalledTimes(1);
+    expect(frames.pending()).toBe(false);
+  });
+});
+
 describe('roaming controller stage six map pause', () => {
   it('blocks movement, E interaction and canvas re-lock while paused (map open)', () => {
     const { canvas, frames, controller, onInteract, setPaused } = createHarness();

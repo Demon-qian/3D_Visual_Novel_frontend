@@ -11,6 +11,7 @@ import {
 import { fetchProgress } from '../api/progress';
 import { fetchLocationLayout } from '../api/locations';
 import { bootstrapSession } from '../api/session-bootstrap';
+import { audioManager } from '../audio/audio-manager';
 import {
   initialGameState,
   reduceGameState,
@@ -105,6 +106,10 @@ export const useGameStore = create<GameStore>((set, get) => {
     try {
       const playthrough = await submitChoiceApi(pendingChoice);
       dispatch({ type: 'SNAPSHOT_LOADED', playthrough });
+      audioManager.playCue('dialogue_advance');
+      if (playthrough.newFragmentIds.length > 0) {
+        audioManager.playCue('fragment');
+      }
     } catch (error) {
       const gameError = toGameError(error);
       if (gameError.status === 409) {
@@ -183,6 +188,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       try {
         await logoutApi();
         dispatch({ type: 'SESSION_CLEARED' });
+        audioManager.close();
       } catch (error) {
         fail(error);
       }
@@ -263,6 +269,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       try {
         const playthrough = await createPlaythrough();
         dispatch({ type: 'SNAPSHOT_LOADED', playthrough });
+        audioManager.unlock();
       } catch (error) {
         if (toGameError(error).status === 409) {
           await refreshCurrent();
@@ -287,6 +294,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           expectedVersion: playthrough.version,
         });
         dispatch({ type: 'SNAPSHOT_LOADED', playthrough: next });
+        audioManager.playCue('door');
       } catch (error) {
         if (toGameError(error).status === 409) {
           await refreshCurrent();
@@ -319,6 +327,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
 
     submitChoice: async (nodeId, choiceId): Promise<void> => {
+      audioManager.playCue('ui_click');
       const playthrough = get().playthrough;
       if (!playthrough || get().preview !== null || playthrough.status !== 'active') {
         fail(noPlaythroughError());

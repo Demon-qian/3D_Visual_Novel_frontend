@@ -6,6 +6,7 @@ import { PreviewRoamingStage } from '../components/PreviewRoamingStage';
 import type { PlaythroughState } from '../api/playthrough';
 import { RoamingController, type RendererLike } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
+import { useAppStore } from '../store/useAppStore';
 import { makeLayout } from './layout-fixture';
 
 const { fetchLocationsMock, fetchLocationLayoutMock, fetchProgressMock } =
@@ -306,6 +307,50 @@ describe('RoamingPanel full-viewport stage layout', () => {
     fireEvent.click(screen.getByRole('button', { name: '图鉴' }));
     expect(screen.getByRole('complementary', { name: '右上菜单' })).toBeTruthy();
     expect(await screen.findByText(/碎片图鉴/)).toBeTruthy();
+  });
+});
+
+describe('RoamingPanel stage six camera placeholder and settings', () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('shows the V key placeholder hint and a read-only third-person notice without switching camera', () => {
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+
+    expect(screen.getByText(/V\b/)).toBeTruthy();
+    expect(screen.getByText(/视角（预留\/开发中）/)).toBeTruthy();
+    const viewButton = screen.getByRole('button', { name: /V 视角/ });
+    fireEvent.click(viewButton);
+    expect(screen.getByRole('status').textContent).toContain('第三人称视角开发中');
+    // 视角状态位记录为 third，但实际渲染仍为第一人称（不重构场景）
+    expect(useAppStore.getState().settings.cameraMode).toBe('third');
+  });
+
+  it('shows audio, quality and camera controls in the menu and persists changes', () => {
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '菜单' }));
+    const menu = screen.getByRole('complementary', { name: '右上菜单' });
+    expect(menu.textContent).toContain('设置');
+    expect(screen.getByRole('button', { name: '音效开' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '音效开' }));
+    expect(useAppStore.getState().settings.muted).toBe(true);
+    expect(screen.getByRole('button', { name: '已静音' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '低' }));
+    expect(useAppStore.getState().settings.quality).toBe('low');
+    expect(JSON.parse(localStorage.getItem('vn_stage6_settings') ?? '{}')).toMatchObject({
+      muted: true,
+      quality: 'low',
+    });
+
+    expect(screen.getByRole('button', { name: '视角切换' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '视角切换' }).textContent).toContain('第三人称开发中');
+    fireEvent.change(screen.getByRole('slider', { name: '音量' }), { target: { value: '30' } });
+    expect(useAppStore.getState().settings.volume).toBeCloseTo(0.3, 5);
   });
 });
 

@@ -4,6 +4,8 @@ import { AuthPanel } from './components/AuthPanel';
 import { EndingPanel } from './components/EndingPanel';
 import { ErrorBanner } from './components/ErrorBanner';
 import { LobbyPanel } from './components/LobbyPanel';
+import { audioManager } from './audio/audio-manager';
+import { audioSceneForLocation } from './store/settings';
 import { useAppStore, type BackendStatus } from './store/useAppStore';
 import { useGameStore } from './store/useGameStore';
 import { DialoguePanel } from './vn/DialoguePanel';
@@ -50,12 +52,79 @@ export default function App() {
   const previewStatus = useGameStore((state) => state.previewStatus);
   const previewError = useGameStore((state) => state.previewError);
   const healthController = useRef<AbortController | null>(null);
+  const settingsMuted = useAppStore((state) => state.settings.muted);
+  const settingsVolume = useAppStore((state) => state.settings.volume);
   // 未开局（无 active 存档且无 ended 存档）时加载只读校园预览；
   // ended 存档先在结局页展示（开始新游戏 / 返回大厅），返回大厅后进入预览。
   const needsPreview =
     session?.authenticated === true &&
     mode === 'lobby' &&
     playthrough === null;
+
+  // 阶段六音频：静音/音量随设置即时同步到全局音频管理器（不创建 AudioContext）
+  useEffect(() => {
+    audioManager.setMuted(settingsMuted);
+  }, [settingsMuted]);
+
+  useEffect(() => {
+    audioManager.setVolume(settingsVolume);
+  }, [settingsVolume]);
+
+  // 阶段六音频：按模式/地点切换场景（campus/library/old_building/rooftop/dialogue/ending）
+  const audioScene =
+    mode === 'dialogue'
+      ? 'dialogue'
+      : mode === 'ending'
+        ? 'ending'
+        : audioSceneForLocation(playthrough?.location.id ?? 'loc_campus');
+
+  useEffect(() => {
+    // 仅在已解锁（首次交互后）时切换场景；未解锁时 setScene 只记下目标场景，解锁后自动启动
+    if (session?.authenticated === true) {
+      audioManager.setScene(audioScene);
+    }
+  }, [session?.authenticated, audioScene]);
+
+  // 阶段六音频：首次用户交互后解锁；退出登录释放；页面隐藏 suspend，恢复可见 resume
+  useEffect(() => {
+    let unlocked = false;
+    const unlockOnce = (): void => {
+      if (unlocked) {
+        return;
+      }
+      unlocked = true;
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+      audioManager.unlock();
+    };
+    window.addEventListener('pointerdown', unlockOnce);
+    window.addEventListener('keydown', unlockOnce);
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (session?.authenticated === false && mode === 'lobby') {
+      audioManager.close();
+    }
+  }, [session?.authenticated, mode]);
+
+  useEffect(() => {
+    const handleVisibility = (): void => {
+      if (document.hidden) {
+        audioManager.suspend();
+      } else {
+        audioManager.resume();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      audioManager.close();
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();

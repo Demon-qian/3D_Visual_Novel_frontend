@@ -8,6 +8,8 @@ import {
 } from '../three/layout';
 import { RoamingController, type RendererFactory } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
+import { useAppStore } from '../store/useAppStore';
+import { audioManager } from '../audio/audio-manager';
 import { fetchLocationLayout } from '../api/locations';
 import { MapOverlay } from './MapOverlay';
 import { Minimap } from './Minimap';
@@ -65,6 +67,9 @@ export function RoamingStage({
   const [menuGallery, setMenuGallery] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [campusLayout, setCampusLayout] = useState<SceneLayout | null>(null);
+  const [cameraNotice, setCameraNotice] = useState<string | null>(null);
+  const quality = useAppStore((state) => state.settings.quality);
+  const cameraMode = useAppStore((state) => state.settings.cameraMode);
   const playthrough = useGameStore((state) => state.playthrough);
   const progress = useGameStore((state) => state.progress);
   const progressStatus = useGameStore((state) => state.progressStatus);
@@ -236,14 +241,32 @@ export function RoamingStage({
               setLocked(isLocked);
               if (isLocked) {
                 setSceneError(null);
+                audioManager.unlock();
               }
             }
           },
           onError: reportError,
+          onCameraModeNotice: (message) => {
+            if (!disposed) {
+              setCameraNotice(message);
+              window.setTimeout(() => {
+                if (!disposed) {
+                  setCameraNotice(null);
+                }
+              }, 2600);
+            }
+          },
+          onAudioCue: (cue) => {
+            audioManager.playCue(cue);
+          },
         },
+        quality,
         ...(createRenderer ? { createRenderer } : {}),
       });
       controllerRef.current = controller;
+      if (controller.getVisualEntry().assetKey === null) {
+        // 当前全部地点为程序化 box 回退（阶段六未引入 GLB），无需提示
+      }
     } catch (error) {
       canvas.remove();
       reportError(error instanceof Error ? error.message : '漫游层初始化失败');
@@ -256,7 +279,22 @@ export function RoamingStage({
       controller?.dispose();
       canvas.remove();
     };
-  }, [layoutKey, createRenderer]);
+  }, [layoutKey, createRenderer, quality]);
+
+  useEffect(() => {
+    // 视角模式（V 键预留）：当前仅支持 first；third 只更新状态位（提示由按钮/控制器回调给出）
+    const controller = controllerRef.current as
+      | { setCameraMode?: (mode: 'first' | 'third') => void }
+      | null;
+    controller?.setCameraMode?.(cameraMode);
+  }, [cameraMode]);
+
+  const showCameraNotice = useCallback(() => {
+    setCameraNotice('第三人称视角开发中 · 当前为第一人称');
+    window.setTimeout(() => {
+      setCameraNotice(null);
+    }, 2600);
+  }, []);
 
   const openMenu = useCallback((gallery = false) => {
     setMenuGallery(gallery);
@@ -341,6 +379,14 @@ export function RoamingStage({
           WASD 移动 · 鼠标转向 · E 交互
         </p>
       )}
+      {cameraNotice ? (
+        <p
+          role="status"
+          className="pointer-events-none absolute bottom-20 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.68)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md"
+        >
+          {cameraNotice}
+        </p>
+      ) : null}
       {preview && !sceneError ? (
         <p className="pointer-events-none absolute bottom-14 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
           预览模式 · 交互已禁用
@@ -367,7 +413,19 @@ export function RoamingStage({
             <b className="font-medium text-[var(--vn-color-text)]">Shift</b> 奔跑 ·{' '}
             <b className="font-medium text-[var(--vn-color-text)]">E</b> 交互 ·{' '}
             <b className="font-medium text-[var(--vn-color-text)]">M</b> 地图 ·{' '}
-            <b className="font-medium text-[var(--vn-color-text)]">V</b> 视角（预留）
+            <button
+              type="button"
+              title="第三人称视角开发中"
+              onClick={() => {
+                useAppStore.getState().setCameraMode(
+                  useAppStore.getState().settings.cameraMode === 'first' ? 'third' : 'first',
+                );
+                showCameraNotice();
+              }}
+              className="pointer-events-auto cursor-pointer font-[inherit] text-[10px] tracking-[inherit] text-[var(--vn-color-text-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--vn-color-text)]"
+            >
+              <b className="font-medium text-[var(--vn-color-text)]">V</b> 视角（预留/开发中）
+            </button>
           </p>
           <span className="pointer-events-none absolute bottom-4 right-4 z-10 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.48)] px-3 py-1.5 text-[11px] tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
             图鉴{' '}

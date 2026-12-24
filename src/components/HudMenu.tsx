@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
 import { fetchLocations, type LocationSummary } from '../api/locations';
 import { FragmentGallery, LocationProgress } from './ProgressGallery';
+import { useAppStore } from '../store/useAppStore';
+import { audioManager } from '../audio/audio-manager';
+import { QUALITY_LABELS, type QualityTier } from '../store/settings';
 
 export interface HudMenuProps {
   open: boolean;
@@ -38,6 +41,11 @@ export function HudMenu({
   const refreshCurrent = useGameStore((state) => state.refreshCurrent);
   const loadProgress = useGameStore((state) => state.loadProgress);
   const logout = useGameStore((state) => state.logout);
+  const settings = useAppStore((state) => state.settings);
+  const setMuted = useAppStore((state) => state.setMuted);
+  const setVolume = useAppStore((state) => state.setVolume);
+  const setQuality = useAppStore((state) => state.setQuality);
+  const setCameraMode = useAppStore((state) => state.setCameraMode);
   const busy = loading || pendingChoice !== null;
   const [locations, setLocations] = useState<LocationSummary[] | null>(null);
   const [galleryOpen, setGalleryOpen] = useState(defaultGalleryOpen);
@@ -176,6 +184,74 @@ export function HudMenu({
           <span className="ml-auto font-[var(--vn-font-display)] text-[10px] text-[var(--vn-color-paper-ink-soft)]">LOGOUT</span>
         </button>
       </nav>
+
+      <div className="mt-3 border-t border-[var(--vn-color-paper-line)] pt-3 text-[11px] text-[var(--vn-color-paper-ink-soft)]">
+        <p className="text-[10px] tracking-[0.16em] text-[var(--vn-color-paper-ink)]">设置 · SETTINGS</p>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span>静音</span>
+          <button
+            type="button"
+            aria-pressed={settings.muted}
+            onClick={() => {
+              setMuted(!settings.muted);
+              audioManager.playCue('ui_click');
+            }}
+            className="border border-[var(--vn-color-paper-line)] px-2.5 py-1 text-[10px] tracking-[0.06em]"
+          >
+            {settings.muted ? '已静音' : '音效开'}
+          </button>
+        </div>
+        <label className="mt-2 flex items-center justify-between gap-2">
+          <span>音量</span>
+          <input
+            type="range"
+            aria-label="音量"
+            min="0"
+            max="100"
+            step="5"
+            value={Math.round(settings.volume * 100)}
+            onChange={(event) => {
+              setVolume(Number(event.target.value) / 100);
+            }}
+            className="w-[120px] accent-[var(--vn-color-accent)]"
+          />
+        </label>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span>画质</span>
+          <div className="flex gap-1" role="group" aria-label="画质档位">
+            {(['high', 'medium', 'low'] as const).map((tier: QualityTier) => (
+              <button
+                key={tier}
+                type="button"
+                aria-pressed={settings.quality === tier}
+                onClick={() => setQuality(tier)}
+                className={`border px-2 py-1 text-[10px] tracking-[0.06em] ${
+                  settings.quality === tier
+                    ? 'border-[var(--vn-color-accent)] bg-[var(--vn-color-accent-soft)] text-[var(--vn-color-paper-ink)]'
+                    : 'border-[var(--vn-color-paper-line)]'
+                }`}
+              >
+                {QUALITY_LABELS[tier]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span>视角</span>
+          <button
+            type="button"
+            disabled
+            title="第三人称视角开发中"
+            aria-label="视角切换"
+            onClick={() => {
+              setCameraMode('first');
+            }}
+            className="border border-[var(--vn-color-paper-line)] px-2.5 py-1 text-[10px] tracking-[0.06em] opacity-60"
+          >
+            第三人称开发中
+          </button>
+        </div>
+      </div>
 
       {galleryOpen ? (
         <div className="mt-3 border-t border-[var(--vn-color-paper-line)] pt-3 text-[11px]">

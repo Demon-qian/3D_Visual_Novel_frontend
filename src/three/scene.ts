@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { LayoutBounds, SceneLayout } from './layout';
+import type { QualityTier } from '../store/settings';
+import { qualityProfile, resolveVisualEntry } from './visual-registry';
 
 export type SceneMarkerKind = 'portal' | 'zone';
 
@@ -8,6 +10,10 @@ export interface BuiltScene {
   dispose: () => void;
   /** 阶段六：交互高亮（进入门户/触发区时提高描边与透明度）。 */
   setHighlight?: (target: { kind: SceneMarkerKind; id: string } | null) => void;
+  /** 阶段六：实际使用的视觉来源（程序化 box / GLB 回退说明）。 */
+  visualSource?: 'procedural' | 'glb';
+  /** 阶段六：视觉回退提示（GLB 加载失败时给出可读提示，不白屏）。 */
+  visualNotice?: string | null;
 }
 
 const GROUND_MARGIN = 40;
@@ -110,9 +116,22 @@ export function disposeScene(scene: THREE.Scene): void {
 }
 
 /** 按后端下发布局程序化生成场景：地面、建筑、碰撞体与触发区标记，不使用外部模型或贴图。 */
-export function buildScene(layout: SceneLayout): BuiltScene {
+export function buildScene(
+  layout: SceneLayout,
+  quality: QualityTier = 'medium',
+  visualEntry: ReturnType<typeof resolveVisualEntry> = resolveVisualEntry(layout),
+): BuiltScene {
   const scene = new THREE.Scene();
+  const profile = qualityProfile(quality);
+  // 阶段六视觉注册表：当前全部回退程序化 box；后续 GLB 只替换视觉表现，不影响玩法数据
+  let visualNotice: string | null = null;
+  if (visualEntry.assetKey !== null && visualEntry.url === undefined) {
+    visualNotice = `视觉资产 ${visualEntry.assetKey} 未随包提供，已回退程序化场景`;
+  }
   scene.background = new THREE.Color('#0f172a');
+  if (profile.fog) {
+    scene.fog = new THREE.Fog('#0f172a', 38, 120);
+  }
   scene.add(new THREE.HemisphereLight('#cbd5f5', '#1e293b', 1.1));
   const sun = new THREE.DirectionalLight('#f8fafc', 1.4);
   sun.position.set(12, 20, 8);
@@ -229,6 +248,8 @@ export function buildScene(layout: SceneLayout): BuiltScene {
   return {
     scene,
     setHighlight,
+    visualSource: 'procedural',
+    visualNotice,
     dispose: () => {
       markers.clear();
       disposeScene(scene);
