@@ -123,6 +123,20 @@ describe('App', () => {
     expect(await screen.findByText('会话恢复：未登录')).toBeTruthy();
   });
 
+  it('renders the login page as a full-viewport split layout without the outer shell', async () => {
+    const { container } = render(<App />);
+
+    const loginPage = await screen.findByRole('main', { name: '登录页' });
+    expect(loginPage.className).toContain('min-h-screen');
+    expect(loginPage.className).toContain('w-full');
+    // 外层蓝黑大容器（max-w-5xl + rounded-2xl + bg-slate-900/70）不应在登录页出现
+    expect(container.innerHTML).not.toContain('max-w-5xl');
+    expect(container.innerHTML).not.toContain('bg-slate-900');
+    // 左右分栏与登录表单内容保留
+    expect(screen.getByRole('heading', { name: /走回那年夏天/ })).toBeTruthy();
+    expect(screen.getByRole('form', { name: '登录' })).toBeTruthy();
+  });
+
   it('shows the authenticated user and current playthrough summary', async () => {
     bootstrapMock.mockResolvedValue(authenticated);
 

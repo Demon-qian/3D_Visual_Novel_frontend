@@ -69,16 +69,21 @@
   --vn-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
 body {
   margin: 0;
-  background-color: #020617;
-  color: #f1f5f9;
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+  background-color: var(--vn-color-ink-950);
+  color: var(--vn-color-text);
+  font-family: var(--vn-font-sans);
+}
+
+#root {
+  min-height: 100vh;
 }
 
 /* 阶段六 UI 改版共用样式：档案册（登录/图鉴/结局）与轻对话框（对话） */

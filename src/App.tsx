@@ -118,6 +118,35 @@ export default function App() {
         ? `已登录：${session.user?.username ?? '未知用户'}`
         : '未登录';
 
+  const authFooter = (
+    <div className="mt-5 space-y-1.5 text-[11px] leading-relaxed text-[var(--vn-color-text-muted)]">
+      <h1 className="font-[var(--vn-font-serif)] text-[13px] font-semibold tracking-[0.14em] text-[var(--vn-color-text)]">
+        3D 视觉小说
+      </h1>
+      <p>工程底座已就绪</p>
+      <p>{`会话恢复：${sessionLabel}`}</p>
+      <p>{`当前模式：${MODE_LABEL[mode]}`}</p>
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button
+          type="button"
+          onClick={() => {
+            void handleCheckHealth();
+          }}
+          disabled={backendStatus === 'checking'}
+          className="rounded-[2px] border border-[var(--vn-color-line-strong)] bg-transparent px-3 py-1.5 text-[11px] text-[var(--vn-color-text)] transition-colors hover:border-[var(--vn-color-accent-strong)] hover:text-[var(--vn-color-text-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          检查后端连接
+        </button>
+        <span>{STATUS_LABEL[backendStatus]}</span>
+      </div>
+      {backendMessage ? <p className="text-[10px] opacity-80">{backendMessage}</p> : null}
+    </div>
+  );
+
+  if (!session?.authenticated) {
+    return <AuthPanel footer={authFooter} />;
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center px-6">
       <section className="w-full max-w-5xl rounded-2xl border border-slate-800 bg-slate-900/70 p-8 shadow-2xl">
@@ -137,9 +166,7 @@ export default function App() {
 
         <ErrorBanner />
 
-        {!session?.authenticated ? (
-          <AuthPanel />
-        ) : mode === 'lobby' ? (
+        {mode === 'lobby' ? (
           previewStatus === 'ready' && preview ? (
             <Suspense
               fallback={
