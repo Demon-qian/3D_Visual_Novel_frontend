@@ -21,6 +21,7 @@ import {
 } from './movement';
 import { findActivePortal } from './portal';
 import { buildScene, type BuiltScene } from './scene';
+import type { GlbModelLoader } from './glb-props';
 import { findActiveZone } from './trigger';
 import type { QualityTier, CameraMode } from '../store/settings';
 import { qualityProfile, resolvePixelRatio, resolveVisualEntry } from './visual-registry';
@@ -54,6 +55,8 @@ export interface RoamingHandlers {
   onError?: (message: string) => void;
   /** 阶段六：V 键占位开关（视角状态唯一来源是 store，控制器只负责转发按键）。 */
   onCameraModeToggle?: () => void;
+  /** 阶段六第 6 步：GLB 道具加载失败/降级提示（null 表示已无提示）。 */
+  onVisualNotice?: (notice: string | null) => void;
   /** 阶段六：漫游层事件音效提示（门户/触发区提示、开门、脚步等，由音频管理器合成）。 */
   onAudioCue?: (cue: 'interact_prompt' | 'door' | 'footstep') => void;
 }
@@ -71,6 +74,8 @@ export interface RoamingControllerOptions {
   cameraMode?: CameraMode;
   /** 阶段六：视觉注册表条目（默认按 layout 解析；测试/后续 GLB 可注入）。 */
   visualEntry?: ReturnType<typeof resolveVisualEntry>;
+  /** 阶段六第 6 步：测试/离线注入 GLB 道具加载器（默认按需动态导入 GLTFLoader）。 */
+  loadGlb?: GlbModelLoader;
 }
 
 const INTERACT_KEY = 'KeyE';
@@ -166,7 +171,12 @@ export class RoamingController {
     this.cameraMode = options.cameraMode ?? 'first';
     this.visualEntry = options.visualEntry ?? resolveVisualEntry(options.layout);
     this.renderer = (options.createRenderer ?? createWebGLRenderer)(options.canvas);
-    this.builtScene = buildScene(options.layout, this.quality, this.visualEntry);
+    this.builtScene = buildScene(options.layout, this.quality, this.visualEntry, {
+      ...(options.loadGlb ? { loadModel: options.loadGlb } : {}),
+      onVisualStateChange: (state) => {
+        this.handlers.onVisualNotice?.(state.visualNotice);
+      },
+    });
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 500);
     this.camera.rotation.order = 'YXZ';
     this.solids = collectSolids(options.layout);

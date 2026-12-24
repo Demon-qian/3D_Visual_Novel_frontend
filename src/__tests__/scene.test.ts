@@ -319,3 +319,218 @@ describe('stage six procedural details and atmosphere', () => {
     low.dispose();
   });
 });
+
+describe('stage six GLB props integration', () => {
+  function makeGlbModel(name = 'Wood', size = 0.4): THREE.Mesh {
+    return new THREE.Mesh(
+      new THREE.BoxGeometry(size, 1, size),
+      new THREE.MeshStandardMaterial({ name }),
+    );
+  }
+
+  it('loads registry GLB props, anchors them to layout semantics and applies material tints', async () => {
+    const loader = vi.fn((url: string) =>
+      Promise.resolve(
+        makeGlbModel(url.endsWith('streetlight.glb') ? 'Glass' : 'Wood'),
+      ),
+    );
+    const states: unknown[] = [];
+    const built = buildScene(campusLayout(), 'high', undefined, {
+      loadModel: loader,
+      onVisualStateChange: (state) => states.push(state),
+    });
+    const outcome = await built.visualReady;
+
+    expect(loader).toHaveBeenCalledTimes(4);
+    expect(outcome).toMatchObject({ loaded: 4, failed: 0, skipped: 0, aborted: false });
+    expect(built.visualSource).toBe('glb');
+    expect(built.visualNotice).toBeNull();
+    expect(states).toEqual([{ visualSource: 'glb', visualNotice: null }]);
+
+    const group = built.scene.getObjectByName('vn-glb-props');
+    expect(group).toBeInstanceOf(THREE.Group);
+    // 校园：3 棵树各 2 处 + 4 盏路灯 = 10 个摆放
+    expect(group?.children).toHaveLength(10);
+    const alphaTree = group?.getObjectByName('campus_tree_a_v1:0');
+    expect(alphaTree).toBeDefined();
+    // 锚点：图书馆建筑中心 (-13, 14) + 偏移 (-6, -6) = (-19, 8)
+    expect(alphaTree?.position.x).toBeCloseTo(-19, 5);
+    expect(alphaTree?.position.z).toBeCloseTo(8, 5);
+    // 模型原点在几何中心时按包围盒底部落到地面（y=0）：scale 0.8 × 半高 0.5
+    expect(alphaTree?.position.y).toBeCloseTo(0.4, 5);
+
+    const streetlight = group?.children.find((child) =>
+      child.name.startsWith('campus_streetlight_v1:'),
+    );
+    const glassMaterials: THREE.MeshStandardMaterial[] = [];
+    streetlight?.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        const material = object.material as THREE.MeshStandardMaterial;
+        if (material.name === 'Glass') {
+          glassMaterials.push(material);
+        }
+      }
+    });
+    expect(glassMaterials.length).toBeGreaterThan(0);
+    expect(glassMaterials[0]?.emissive.getHexString()).toBe('ffbb63');
+    expect(glassMaterials[0]?.emissiveIntensity).toBe(1.3);
+
+    const resources = collectResources(group!);
+    const disposeSpies = [...new Set([...resources.geometries, ...resources.materials])].map(
+      (resource) => vi.spyOn(resource, 'dispose'),
+    );
+    built.dispose();
+    for (const spy of disposeSpies) {
+      expect(spy).toHaveBeenCalled();
+    }
+    expect(built.scene.getObjectByName('vn-glb-props')).toBeUndefined();
+    expect(built.scene.children).toHaveLength(0);
+  });
+
+  it('disables shadow casting for indoor library GLB props and faces bookcases into the room', async () => {
+    const loader = vi.fn((url: string) =>
+      Promise.resolve(makeGlbModel(url.endsWith('bookcase.glb') ? 'Sofa' : 'Wood')),
+    );
+    const built = buildScene(
+      { ...libraryLayout(), id: 'layout_library_v4', layoutVersion: 4 },
+      'high',
+      undefined,
+      { loadModel: loader },
+    );
+    const outcome = await built.visualReady;
+    expect(outcome).toMatchObject({ loaded: 4, failed: 0, skipped: 0 });
+
+    const group = built.scene.getObjectByName('vn-glb-props');
+    const westBookcase = group?.getObjectByName('library_bookcase_v1:0');
+    const eastBookcase = group?.getObjectByName('library_bookcase_v1:4');
+    expect(westBookcase?.rotation.y).toBe(0);
+    expect(eastBookcase?.rotation.y).toBeCloseTo(Math.PI, 5);
+    let meshes = 0;
+    westBookcase?.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        meshes += 1;
+        expect(object.castShadow).toBe(false);
+        expect(object.receiveShadow).toBe(true);
+      }
+    });
+    expect(meshes).toBeGreaterThan(0);
+    built.dispose();
+  });
+
+  it('keeps the procedural scene and emits a readable notice when all GLB props fail', async () => {
+    const loader = vi.fn(() => Promise.reject(new Error('offline')));
+    const states: Array<{ visualSource: string; visualNotice: string | null }> = [];
+    const built = buildScene(campusLayout(), 'medium', undefined, {
+      loadModel: loader,
+      onVisualStateChange: (state) => states.push(state),
+    });
+    const outcome = await built.visualReady;
+
+    expect(outcome.loaded).toBe(0);
+    expect(outcome.failed).toBe(4);
+    expect(outcome.failedAssetKeys).toEqual([
+      'campus_tree_a_v1',
+      'campus_tree_b_v1',
+      'campus_tree_c_v1',
+      'campus_streetlight_v1',
+    ]);
+    expect(built.visualSource).toBe('procedural');
+    expect(built.visualNotice).toContain('加载失败');
+    expect(built.visualNotice).toContain('回退程序化场景');
+    expect(built.scene.getObjectByName('vn-glb-props')).toBeUndefined();
+    expect(built.scene.children.length).toBeGreaterThan(0);
+    expect(states).toEqual([
+      { visualSource: 'procedural', visualNotice: built.visualNotice },
+    ]);
+    built.dispose();
+  });
+
+  it('reports a partial fallback notice when some GLB props fail', async () => {
+    const loader = vi.fn((url: string) =>
+      url.includes('tree_a')
+        ? Promise.resolve(makeGlbModel())
+        : Promise.reject(new Error('missing')),
+    );
+    const built = buildScene(campusLayout(), 'medium', undefined, {
+      loadModel: loader,
+    });
+    const outcome = await built.visualReady;
+
+    expect(outcome.loaded).toBe(1);
+    expect(outcome.failed).toBe(3);
+    expect(built.visualSource).toBe('glb');
+    expect(built.visualNotice).toContain('部分视觉资产加载失败');
+    expect(built.visualNotice).toContain('campus_tree_b_v1');
+    const group = built.scene.getObjectByName('vn-glb-props');
+    expect(group?.children).toHaveLength(2);
+    built.dispose();
+  });
+
+  it('skips placements with missing anchors and reports skipped count', async () => {
+    const loader = vi.fn(() => Promise.resolve(makeGlbModel()));
+    const entry = {
+      layoutKey: 'layout_campus_v1',
+      locationId: 'loc_campus',
+      assetKey: 'missing_anchor_v1',
+      url: undefined,
+      yawOffset: 0,
+      scale: 1,
+      offset: { x: 0, y: 0, z: 0 },
+      license: 'CC0-1.0',
+      source: 'test',
+      props: [
+        {
+          assetKey: 'missing_anchor_prop_v1',
+          url: '/assets/models/crate.glb',
+          license: 'CC0-1.0',
+          source: 'test',
+          placements: [
+            { anchor: 'building' as const, id: 'bld_does_not_exist' },
+            { anchor: 'portal' as const, id: 'portal_campus_library', offset: { x: 0, z: 0 } },
+          ],
+        },
+      ],
+    };
+    const built = buildScene(campusLayout(), 'medium', entry, { loadModel: loader });
+    const outcome = await built.visualReady;
+    expect(outcome.skipped).toBe(1);
+    expect(outcome.loaded).toBe(1);
+    expect(built.visualSource).toBe('glb');
+    expect(built.scene.getObjectByName('vn-glb-props')?.children).toHaveLength(1);
+    built.dispose();
+  });
+
+  it('disposes late GLB results after scene disposal and never attaches them', async () => {
+    const pending: Array<(model: THREE.Object3D) => void> = [];
+    const loader = vi.fn(
+      () =>
+        new Promise<THREE.Object3D>((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    const built = buildScene(campusLayout(), 'high', undefined, { loadModel: loader });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(pending).toHaveLength(4);
+
+    built.dispose();
+    const outcome = await built.visualReady;
+    expect(outcome.aborted).toBe(true);
+
+    const lateModels = pending.map(() => makeGlbModel());
+    const disposers = lateModels.flatMap((model) => [
+      vi.spyOn(model.geometry, 'dispose'),
+      vi.spyOn(model.material as THREE.Material, 'dispose'),
+    ]);
+    pending.forEach((resolve, index) => {
+      resolve(lateModels[index]!);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    for (const spy of disposers) {
+      expect(spy).toHaveBeenCalled();
+    }
+    expect(built.scene.getObjectByName('vn-glb-props')).toBeUndefined();
+    expect(built.scene.children).toHaveLength(0);
+  });
+});

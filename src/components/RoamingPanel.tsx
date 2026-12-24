@@ -57,6 +57,7 @@ export function RoamingStage({
   const [activePortal, setActivePortal] = useState<Portal | null>(null);
   const [locked, setLocked] = useState(false);
   const [sceneError, setSceneError] = useState<string | null>(null);
+  const [visualNotice, setVisualNotice] = useState<string | null>(null);
   const [player, setPlayer] = useState<{ x: number; z: number; yaw: number } | null>(null);
   const lastPlayerUpdateRef = useRef<{
     at: number;
@@ -294,6 +295,11 @@ export function RoamingStage({
               toggleCameraMode();
             }
           },
+          onVisualNotice: (notice) => {
+            if (!disposed) {
+              setVisualNotice(notice);
+            }
+          },
           onAudioCue: (cue) => {
             audioManager.playCue(cue);
           },
@@ -422,6 +428,15 @@ export function RoamingStage({
           className="pointer-events-none absolute bottom-20 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.68)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md"
         >
           {cameraNotice}
+        </p>
+      ) : null}
+      {visualNotice ? (
+        <p
+          role="status"
+          data-testid="glb-fallback-notice"
+          className="pointer-events-none absolute left-1/2 top-16 z-10 max-w-[min(80vw,560px)] -translate-x-1/2 rounded-full border border-[rgba(194,101,60,0.55)] bg-[rgba(10,11,13,0.72)] px-4 py-1.5 text-center text-[11px] tracking-[0.06em] text-[var(--vn-color-text)] backdrop-blur-md"
+        >
+          {visualNotice}
         </p>
       ) : null}
       {preview && !sceneError ? (

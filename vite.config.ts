@@ -17,13 +17,13 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     build: {
-      // Three.js 单独拆为按需 vendor chunk（随漫游/预览懒加载，不在首屏加载）；
-      // 漫游业务 chunk 与 three 各自计体积，避免业务代码增长后逼近 600 kB 阈值。
+      // three 核心（three/build）拆为按需 vendor chunk；GLTFLoader 等附加模块保留为各自的
+      // 按需异步 chunk，避免 core 与 loader 合并后逼近 600 kB 阈值。
       chunkSizeWarningLimit: 600,
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.replace(/\\/g, '/').includes('/node_modules/three/')) {
+            if (id.replace(/\\/g, '/').includes('/node_modules/three/build/')) {
               return 'three';
             }
             return undefined;

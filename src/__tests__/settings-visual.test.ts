@@ -18,7 +18,12 @@ import {
   shouldLoadGlb,
 } from '../three/visual-registry';
 import { buildScene } from '../three/scene';
-import { campusLayout, libraryLayout } from './campus-layouts.fixture';
+import {
+  campusLayout,
+  libraryLayout,
+  oldBuildingLayout,
+  rooftopLayout,
+} from './campus-layouts.fixture';
 
 afterEach(() => {
   localStorage.clear();
@@ -110,22 +115,33 @@ describe('quality tiers and visual registry', () => {
     expect(resolvePixelRatio('low', 0)).toBe(1);
   });
 
-  it('registers all four stage six locations and falls back to procedural boxes', () => {
+  it('registers all four stage six locations with lazy CC0 GLB props and license records', () => {
     const layouts = [
       campusLayout(),
       { ...libraryLayout(), id: 'layout_library_v4', layoutVersion: 4 },
+      { ...oldBuildingLayout(), id: 'layout_loc_old_building_v3', layoutVersion: 3 },
+      { ...rooftopLayout(), id: 'layout_loc_rooftop_v3', layoutVersion: 3 },
     ];
+    const urls = new Set<string>();
     for (const layout of layouts) {
       const entry = resolveVisualEntry(layout);
       expect(entry.layoutKey).toBe(layout.id);
       expect(entry.locationId).toBe(layout.locationId);
-      expect(entry.assetKey).toBeNull();
-      expect(shouldLoadGlb(entry)).toBe(false);
-      expect(entry.scale).toBe(1);
-      expect(entry.offset).toEqual({ x: 0, y: 0, z: 0 });
-      expect(entry.yawOffset).toBe(0);
-      expect(entry.license).toBeNull();
+      expect(entry.assetKey).not.toBeNull();
+      expect(shouldLoadGlb(entry)).toBe(true);
+      expect(entry.license).toBe('CC0-1.0');
+      expect(entry.source).toContain('Quaternius');
+      expect(entry.props && entry.props.length > 0).toBe(true);
+      for (const prop of entry.props ?? []) {
+        expect(prop.url.startsWith('/assets/models/')).toBe(true);
+        expect(prop.url.endsWith('.glb')).toBe(true);
+        expect(prop.license).toBe('CC0-1.0');
+        expect(prop.source).toContain('Quaternius');
+        expect(prop.placements.length).toBeGreaterThan(0);
+        urls.add(prop.url);
+      }
     }
+    expect(urls.size).toBe(13);
     expect(Object.keys(VISUAL_REGISTRY)).toEqual([
       'layout_campus_v1',
       'layout_library_v4',

@@ -1,8 +1,14 @@
 import * as THREE from 'three';
 import type { LayoutBounds, SceneLayout } from './layout';
 import type { QualityTier } from '../store/settings';
-import { qualityProfile, resolveVisualEntry } from './visual-registry';
+import { qualityProfile, resolveVisualEntry, type VisualPropSpec } from './visual-registry';
 import { buildProceduralDetails } from './scene-details';
+import {
+  attachGlbProps,
+  type GlbModelLoader,
+  type GlbPropsOutcome,
+  type GlbVisualState,
+} from './glb-props';
 
 export type SceneMarkerKind = 'portal' | 'zone';
 
@@ -17,6 +23,15 @@ export interface BuiltScene {
   visualSource?: 'procedural' | 'glb';
   /** 阶段六：视觉回退提示（GLB 加载失败时给出可读提示，不白屏）。 */
   visualNotice?: string | null;
+  /** 阶段六第 6 步：GLB 道具加载落定的 Promise（测试/生命周期等待；无 GLB 时立即完成）。 */
+  visualReady: Promise<GlbPropsOutcome>;
+}
+
+export interface BuildSceneOptions {
+  /** 测试/离线注入 GLB 加载器；默认按需动态导入 GLTFLoader。 */
+  loadModel?: GlbModelLoader;
+  /** GLB 加载落定后的视觉来源/提示回调（供漫游 HUD 展示降级提示）。 */
+  onVisualStateChange?: (state: GlbVisualState) => void;
 }
 
 const GROUND_MARGIN = 40;
@@ -219,18 +234,35 @@ export function disposeScene(root: THREE.Object3D): void {
   root.clear();
 }
 
-/** 按后端下发布局程序化生成场景：地面、建筑、碰撞体与触发区标记，不使用外部模型或贴图。 */
+/** 按后端下发布局程序化生成场景；阶段六按视觉注册表懒加载低模 GLB 道具（失败回退程序化场景）。 */
 export function buildScene(
   layout: SceneLayout,
   quality: QualityTier = 'medium',
   visualEntry: ReturnType<typeof resolveVisualEntry> = resolveVisualEntry(layout),
+  options: BuildSceneOptions = {},
 ): BuiltScene {
   const scene = new THREE.Scene();
   const profile = qualityProfile(quality);
-  // 阶段六视觉注册表：当前全部回退程序化 box；后续 GLB 只替换视觉表现，不影响玩法数据
+  // 阶段六视觉注册表：GLB 只替换/补充视觉表现，不影响玩法数据
   let visualNotice: string | null = null;
-  if (visualEntry.assetKey !== null && visualEntry.url === undefined) {
-    visualNotice = `视觉资产 ${visualEntry.assetKey} 未随包提供，已回退程序化场景`;
+  const propSpecs: VisualPropSpec[] = [];
+  if (visualEntry.assetKey !== null) {
+    if (visualEntry.props && visualEntry.props.length > 0) {
+      propSpecs.push(...visualEntry.props);
+    } else if (visualEntry.url) {
+      // 兼容单模型注册条目：按 entry 的 offset/scale/yawOffset 摆在出生点锚点
+      propSpecs.push({
+        assetKey: visualEntry.assetKey,
+        url: visualEntry.url,
+        license: visualEntry.license ?? '未登记',
+        source: visualEntry.source ?? '未登记',
+        scale: visualEntry.scale,
+        yawOffset: visualEntry.yawOffset,
+        placements: [{ anchor: 'spawn', offset: visualEntry.offset }],
+      });
+    } else {
+      visualNotice = `视觉资产 ${visualEntry.assetKey} 未随包提供，已回退程序化场景`;
+    }
   }
   const atmosphere = ATMOSPHERES[layout.locationId] ?? FALLBACK_ATMOSPHERE;
   scene.background = new THREE.Color(atmosphere.background);
@@ -421,15 +453,38 @@ export function buildScene(
     scene.add(buildProceduralDetails(layout, nextProfile.detailLevel));
   };
 
-  return {
+  const emptyOutcome: GlbPropsOutcome = {
+    loaded: 0,
+    failed: 0,
+    skipped: 0,
+    failedAssetKeys: [],
+    aborted: false,
+  };
+  let glbHandle: ReturnType<typeof attachGlbProps> | null = null;
+  const built: BuiltScene = {
     scene,
     setHighlight,
     setQuality,
     visualSource: 'procedural',
     visualNotice,
+    visualReady: Promise.resolve(emptyOutcome),
     dispose: () => {
+      glbHandle?.dispose();
       markers.clear();
       disposeScene(scene);
     },
   };
+  if (propSpecs.length > 0) {
+    const handle = attachGlbProps(scene, layout, propSpecs, {
+      ...(options.loadModel ? { loadModel: options.loadModel } : {}),
+      onStateChange: (state) => {
+        built.visualSource = state.visualSource;
+        built.visualNotice = state.visualNotice;
+        options.onVisualStateChange?.(state);
+      },
+    });
+    glbHandle = handle;
+    built.visualReady = handle.ready;
+  }
+  return built;
 }
