@@ -68,11 +68,27 @@ describe('game settings persistence', () => {
 });
 
 describe('quality tiers and visual registry', () => {
-  it('defines pixel ratio / fog / shadow budgets per tier', () => {
-    expect(QUALITY_BUDGETS.high).toEqual({ maxPixelRatio: 2, shadows: true, fog: true });
-    expect(QUALITY_BUDGETS.medium).toEqual({ maxPixelRatio: 2, shadows: false, fog: true });
-    expect(QUALITY_BUDGETS.low).toEqual({ maxPixelRatio: 1, shadows: false, fog: false });
+  it('defines pixel ratio / fog / shadow / detail budgets per tier', () => {
+    expect(QUALITY_BUDGETS.high).toEqual({
+      maxPixelRatio: 2,
+      shadows: true,
+      fog: true,
+      detailLevel: 2,
+    });
+    expect(QUALITY_BUDGETS.medium).toEqual({
+      maxPixelRatio: 2,
+      shadows: false,
+      fog: true,
+      detailLevel: 1,
+    });
+    expect(QUALITY_BUDGETS.low).toEqual({
+      maxPixelRatio: 1,
+      shadows: false,
+      fog: false,
+      detailLevel: 0,
+    });
     expect(qualityProfile('low').maxPixelRatio).toBe(1);
+    expect(qualityProfile('high').detailLevel).toBe(2);
   });
 
   it('caps the pixel ratio by quality tier and device DPR', () => {

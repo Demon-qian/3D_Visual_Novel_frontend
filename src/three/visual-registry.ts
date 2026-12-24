@@ -1,5 +1,5 @@
 import type { SceneLayout } from './layout';
-import { QUALITY_BUDGETS, type QualityTier } from '../store/settings';
+import { QUALITY_BUDGETS, type DetailLevel, type QualityTier } from '../store/settings';
 
 /**
  * 阶段六视觉注册表（P1-3）：按 locationId / 布局 key 映射视觉资产。
@@ -91,6 +91,7 @@ export interface QualityProfile {
   maxPixelRatio: number;
   shadows: boolean;
   fog: boolean;
+  detailLevel: DetailLevel;
 }
 
 /** 画质档位 → 渲染预算（默认 medium；pixelRatio 仍受设备 DPR 约束）。 */

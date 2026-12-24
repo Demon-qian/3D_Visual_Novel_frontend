@@ -27,6 +27,9 @@ export const QUALITY_LABELS: Record<QualityTier, string> = {
   low: '低',
 };
 
+/** 程序化细节密度档位：0 低（关闭小细节）/ 1 中 / 2 高。 */
+export type DetailLevel = 0 | 1 | 2;
+
 export interface QualityBudget {
   /** 渲染器像素比上限（同时受设备 DPR 限制）。 */
   maxPixelRatio: number;
@@ -34,13 +37,15 @@ export interface QualityBudget {
   shadows: boolean;
   /** 是否启用场景雾。 */
   fog: boolean;
+  /** 程序化细节密度：窗格/纸片/书脊/植被/顶灯等小细节数量。 */
+  detailLevel: DetailLevel;
 }
 
 /** 画质档位 → 渲染预算；默认 `medium`（见阶段六方案性能预算）。 */
 export const QUALITY_BUDGETS: Record<QualityTier, QualityBudget> = {
-  high: { maxPixelRatio: 2, shadows: true, fog: true },
-  medium: { maxPixelRatio: 2, shadows: false, fog: true },
-  low: { maxPixelRatio: 1, shadows: false, fog: false },
+  high: { maxPixelRatio: 2, shadows: true, fog: true, detailLevel: 2 },
+  medium: { maxPixelRatio: 2, shadows: false, fog: true, detailLevel: 1 },
+  low: { maxPixelRatio: 1, shadows: false, fog: false, detailLevel: 0 },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

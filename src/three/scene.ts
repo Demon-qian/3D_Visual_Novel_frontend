@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { LayoutBounds, SceneLayout } from './layout';
 import type { QualityTier } from '../store/settings';
 import { qualityProfile, resolveVisualEntry } from './visual-registry';
+import { buildProceduralDetails } from './scene-details';
 
 export type SceneMarkerKind = 'portal' | 'zone';
 
@@ -19,6 +20,103 @@ export interface BuiltScene {
 const GROUND_MARGIN = 40;
 const BUILDING_COLORS = ['#475569', '#3f6212', '#7c2d12', '#1e3a8a', '#6b21a8'] as const;
 const FALLBACK_BUILDING_COLOR = '#475569';
+const CAMPUS_BUILDING_COLORS: Readonly<Record<string, string>> = {
+  bld_campus_library: '#4b5563',
+  bld_campus_old_building: '#5b4636',
+  bld_campus_rooftop_wing: '#3f4a5c',
+  bld_campus_notice_board: '#6b4f3a',
+};
+
+/** 阶段六第 6 步前置：按地点/对象语义给建筑与家具上色（校园建筑多色，室内用木/金属/黑板色）。 */
+function buildingColor(id: string, index: number): string {
+  const map: Readonly<Record<string, string>> = CAMPUS_BUILDING_COLORS;
+  if (id in map) {
+    return map[id]!;
+  }
+  const lower = id.toLowerCase();
+  if (lower.includes('shelf')) return '#6b4f3a';
+  if (
+    lower.includes('table') ||
+    lower.includes('desk') ||
+    lower.includes('podium') ||
+    lower.includes('counter')
+  ) {
+    return '#8b6a4a';
+  }
+  if (lower.includes('locker')) return '#5b6472';
+  if (lower.includes('blackboard')) return '#22303f';
+  if (lower.includes('notice')) return '#6b4f3a';
+  if (lower.includes('water_tank') || lower.includes('vent')) return '#6b7280';
+  if (lower.includes('parapet') || lower.includes('fence') || lower.includes('wall')) return '#475569';
+  return BUILDING_COLORS[index % BUILDING_COLORS.length] ?? FALLBACK_BUILDING_COLOR;
+}
+
+interface Atmosphere {
+  background: string;
+  fogColor: string;
+  fogNear: number;
+  fogFar: number;
+  hemiSky: string;
+  hemiGround: string;
+  hemiIntensity: number;
+  sunColor: string;
+  sunIntensity: number;
+  sunPosition: readonly [number, number, number];
+}
+
+/** 阶段六第 6 步前置：按地点切换背景/雾/灯光氛围（默认回退到夜间校园色调）。 */
+const ATMOSPHERES: Readonly<Record<string, Atmosphere>> = {
+  loc_campus: {
+    background: '#0d1524',
+    fogColor: '#121b2c',
+    fogNear: 42,
+    fogFar: 135,
+    hemiSky: '#c7d4f5',
+    hemiGround: '#1b2433',
+    hemiIntensity: 1.1,
+    sunColor: '#f6f1df',
+    sunIntensity: 1.35,
+    sunPosition: [14, 22, 10],
+  },
+  loc_library: {
+    background: '#120f0c',
+    fogColor: '#17120e',
+    fogNear: 24,
+    fogFar: 78,
+    hemiSky: '#e6d8c2',
+    hemiGround: '#2c231b',
+    hemiIntensity: 0.95,
+    sunColor: '#ffd8a8',
+    sunIntensity: 1.05,
+    sunPosition: [-10, 14, 4],
+  },
+  loc_old_building: {
+    background: '#0d1218',
+    fogColor: '#121a22',
+    fogNear: 22,
+    fogFar: 74,
+    hemiSky: '#d6deea',
+    hemiGround: '#1f252e',
+    hemiIntensity: 1.0,
+    sunColor: '#ffddb4',
+    sunIntensity: 1.1,
+    sunPosition: [10, 15, 3],
+  },
+  loc_rooftop: {
+    background: '#081120',
+    fogColor: '#0c1829',
+    fogNear: 48,
+    fogFar: 145,
+    hemiSky: '#bfd2ff',
+    hemiGround: '#162033',
+    hemiIntensity: 1.25,
+    sunColor: '#e5edff',
+    sunIntensity: 1.5,
+    sunPosition: [18, 26, -10],
+  },
+};
+
+const FALLBACK_ATMOSPHERE = ATMOSPHERES.loc_campus!;
 
 /** 读取 styles.css 的设计 token；无 DOM 或未定义时回退默认值（Three.js 不直接支持 var()）。 */
 function cssColor(name: string, fallback: string): string {
@@ -128,13 +226,24 @@ export function buildScene(
   if (visualEntry.assetKey !== null && visualEntry.url === undefined) {
     visualNotice = `视觉资产 ${visualEntry.assetKey} 未随包提供，已回退程序化场景`;
   }
-  scene.background = new THREE.Color('#0f172a');
+  const atmosphere = ATMOSPHERES[layout.locationId] ?? FALLBACK_ATMOSPHERE;
+  scene.background = new THREE.Color(atmosphere.background);
   if (profile.fog) {
-    scene.fog = new THREE.Fog('#0f172a', 38, 120);
+    scene.fog = new THREE.Fog(atmosphere.fogColor, atmosphere.fogNear, atmosphere.fogFar);
   }
-  scene.add(new THREE.HemisphereLight('#cbd5f5', '#1e293b', 1.1));
-  const sun = new THREE.DirectionalLight('#f8fafc', 1.4);
-  sun.position.set(12, 20, 8);
+  scene.add(
+    new THREE.HemisphereLight(
+      atmosphere.hemiSky,
+      atmosphere.hemiGround,
+      atmosphere.hemiIntensity,
+    ),
+  );
+  const sun = new THREE.DirectionalLight(atmosphere.sunColor, atmosphere.sunIntensity);
+  sun.position.set(
+    atmosphere.sunPosition[0],
+    atmosphere.sunPosition[1],
+    atmosphere.sunPosition[2],
+  );
   scene.add(sun);
 
   const extent = computeExtent(layout);
@@ -151,7 +260,7 @@ export function buildScene(
   scene.add(ground);
 
   layout.geometry.buildings.forEach((box, index) => {
-    const color = BUILDING_COLORS[index % BUILDING_COLORS.length] ?? FALLBACK_BUILDING_COLOR;
+    const color = buildingColor(box.id, index);
     scene.add(
       createBoxMesh(
         box.bounds,
@@ -232,6 +341,9 @@ export function buildScene(
   for (const portal of layout.portals ?? []) {
     addMarker('portal', portal.id, portal.bounds, portalColor, portalHighlightColor, 0.2, 0.42);
   }
+
+  // 程序化细节（窗格/纸片/书脊/储物柜门缝/顶灯/植被/地面引导/地砖网格），画质档位控制密度
+  scene.add(buildProceduralDetails(layout, profile.detailLevel));
 
   const setHighlight = (
     target: { kind: SceneMarkerKind; id: string } | null,
