@@ -165,6 +165,8 @@ describe('roaming controller stage six camera and quality', () => {
     options: {
       quality?: 'high' | 'medium' | 'low';
       cameraMode?: 'first' | 'third';
+      paused?: boolean;
+      interactable?: boolean;
     } = {},
   ) {
     const canvas = createCanvas();
@@ -175,8 +177,11 @@ describe('roaming controller stage six camera and quality', () => {
       render: vi.fn<RendererLike['render']>(),
       dispose: vi.fn<RendererLike['dispose']>(),
       forceContextLoss: vi.fn<NonNullable<RendererLike['forceContextLoss']>>(),
+      shadowMap: { enabled: false },
     };
-    const onCameraModeNotice = vi.fn();
+    let paused = options.paused ?? false;
+    let interactable = options.interactable ?? true;
+    const onCameraModeToggle = vi.fn();
     const onAudioCue = vi.fn();
     const onPortalInteract = vi.fn();
     const onInteract = vi.fn();
@@ -184,11 +189,12 @@ describe('roaming controller stage six camera and quality', () => {
       canvas,
       layout: makeLayout(),
       handlers: {
-        isPaused: () => false,
+        isPaused: () => paused,
+        isInteractable: () => interactable,
         onActiveZoneChange: vi.fn(),
         onInteract,
         onPortalInteract,
-        onCameraModeNotice,
+        onCameraModeToggle,
         onAudioCue,
       },
       createRenderer: () => renderer,
@@ -198,7 +204,22 @@ describe('roaming controller stage six camera and quality', () => {
       ...(options.cameraMode ? { cameraMode: options.cameraMode } : {}),
     });
     controllers.push(controller);
-    return { canvas, frames, renderer, controller, onCameraModeNotice, onAudioCue, onInteract, onPortalInteract };
+    return {
+      canvas,
+      frames,
+      renderer,
+      controller,
+      onCameraModeToggle,
+      onAudioCue,
+      onInteract,
+      onPortalInteract,
+      setPaused: (value: boolean) => {
+        paused = value;
+      },
+      setInteractable: (value: boolean) => {
+        interactable = value;
+      },
+    };
   }
 
   afterEach(() => {
@@ -206,21 +227,36 @@ describe('roaming controller stage six camera and quality', () => {
     Reflect.deleteProperty(document, 'exitPointerLock');
   });
 
-  it('exposes cameraMode state with a first-person default and a V key placeholder notice', () => {
-    const { controller, onCameraModeNotice } = createStageSixHarness();
+  it('forwards V key to the store toggle handler without keeping a second camera state source', () => {
+    const { controller, onCameraModeToggle, setPaused, setInteractable } =
+      createStageSixHarness();
     expect(controller.getCameraMode()).toBe('first');
 
     pressKey('keydown', 'KeyV');
-    expect(onCameraModeNotice).toHaveBeenCalledTimes(1);
-    expect(onCameraModeNotice.mock.calls[0]?.[0]).toContain('第三人称');
-    // 第三人称尚未实现：实际相机模式保持 first（渲染与触发判定不依赖相机类型）
+    expect(onCameraModeToggle).toHaveBeenCalledTimes(1);
+    // 控制器不自作主张改状态/发提示，唯一状态源是 store（由调用方切换后回写）
     expect(controller.getCameraMode()).toBe('first');
 
+    // 长按 repeat 不重复触发
+    const repeat = new KeyboardEvent('keydown', { code: 'KeyV', repeat: true });
+    window.dispatchEvent(repeat);
+    expect(onCameraModeToggle).toHaveBeenCalledTimes(1);
+
+    // 暂停（地图打开/请求中）或预览态不响应 V 键
+    setPaused(true);
+    pressKey('keydown', 'KeyV');
+    expect(onCameraModeToggle).toHaveBeenCalledTimes(1);
+    setPaused(false);
+    setInteractable(false);
+    pressKey('keydown', 'KeyV');
+    expect(onCameraModeToggle).toHaveBeenCalledTimes(1);
+
+    // setCameraMode 只同步状态位，不弹提示
     controller.setCameraMode('third');
-    expect(onCameraModeNotice).toHaveBeenCalledTimes(2);
+    expect(controller.getCameraMode()).toBe('third');
     controller.setCameraMode('first');
-    // 切回 first 不再重复提示
-    expect(onCameraModeNotice).toHaveBeenCalledTimes(2);
+    expect(controller.getCameraMode()).toBe('first');
+    expect(onCameraModeToggle).toHaveBeenCalledTimes(1);
   });
 
   it('keeps movement, trigger detection and E interaction independent of camera mode option', () => {
@@ -235,13 +271,61 @@ describe('roaming controller stage six camera and quality', () => {
     expect(third.onInteract).toHaveBeenCalledWith('zone_test');
   });
 
-  it('applies the quality tier pixel ratio cap', () => {
+  it('applies the quality tier pixel ratio cap and shadow switch', () => {
     const low = createStageSixHarness({ quality: 'low' });
     expect(low.renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+    expect(low.renderer.shadowMap.enabled).toBe(false);
 
     const high = createStageSixHarness({ quality: 'high' });
-    const deviceDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
-    expect(high.renderer.setPixelRatio).toHaveBeenLastCalledWith(deviceDpr);
+    expect(high.renderer.setPixelRatio).toHaveBeenLastCalledWith(
+      Math.min(Math.max(window.devicePixelRatio || 1, 1), 2),
+    );
+    expect(high.renderer.shadowMap.enabled).toBe(true);
+
+    const medium = createStageSixHarness({ quality: 'medium' });
+    expect(medium.renderer.setPixelRatio).toHaveBeenLastCalledWith(
+      Math.min(Math.max(window.devicePixelRatio || 1, 1), 1.5),
+    );
+    expect(medium.renderer.shadowMap.enabled).toBe(false);
+  });
+
+  it('switches quality in place without disposing renderer or resetting player state', () => {
+    const { canvas, frames, renderer, controller } = createStageSixHarness({
+      quality: 'high',
+    });
+    setPointerLockElement(canvas);
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+    const movedZ = controller.getPlayerPosition().z;
+    expect(movedZ).toBeCloseTo(-0.4, 5);
+    renderer.setPixelRatio.mockClear();
+
+    controller.setQuality('low');
+    expect(renderer.dispose).not.toHaveBeenCalled();
+    expect(renderer.forceContextLoss).not.toHaveBeenCalled();
+    expect(renderer.setPixelRatio).toHaveBeenCalledWith(1);
+    expect(renderer.shadowMap.enabled).toBe(false);
+    // 玩家位置与输入状态保持不变（不重建控制器/canvas）
+    expect(controller.getPlayerPosition().z).toBeCloseTo(movedZ, 5);
+    expect(document.body.contains(canvas)).toBe(true);
+
+    frames.run(1200);
+    expect(controller.getPlayerPosition().z).toBeLessThan(movedZ);
+
+    controller.setQuality('medium');
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(
+      Math.min(Math.max(window.devicePixelRatio || 1, 1), 1.5),
+    );
+    expect(renderer.dispose).not.toHaveBeenCalled();
+  });
+
+  it('updates pixel ratio again on window resize according to current quality', () => {
+    const { renderer, controller } = createStageSixHarness({ quality: 'high' });
+    controller.setQuality('low');
+    renderer.setPixelRatio.mockClear();
+    window.dispatchEvent(new Event('resize'));
+    expect(renderer.setPixelRatio).toHaveBeenCalledWith(1);
   });
 
   it('resolves the visual registry entry for the layout', () => {
@@ -249,6 +333,20 @@ describe('roaming controller stage six camera and quality', () => {
     const entry = controller.getVisualEntry();
     expect(entry.locationId).toBe('loc_test');
     expect(entry.assetKey).toBeNull();
+  });
+
+  it('gates audio cues while paused or previewing', () => {
+    const paused = createStageSixHarness({ paused: true });
+    paused.frames.run(1000);
+    expect(paused.onAudioCue).not.toHaveBeenCalled();
+
+    const preview = createStageSixHarness({ interactable: false });
+    preview.frames.run(1000);
+    expect(preview.onAudioCue).not.toHaveBeenCalled();
+
+    const normal = createStageSixHarness();
+    normal.frames.run(1000);
+    expect(normal.onAudioCue).toHaveBeenCalledWith('interact_prompt');
   });
 
   it('emits audio cues for entering a portal and for movement footsteps', () => {

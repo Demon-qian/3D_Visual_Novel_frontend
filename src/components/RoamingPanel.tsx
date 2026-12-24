@@ -9,6 +9,7 @@ import {
 import { RoamingController, type RendererFactory } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
 import { useAppStore } from '../store/useAppStore';
+import type { CameraMode, QualityTier } from '../store/settings';
 import { audioManager } from '../audio/audio-manager';
 import { fetchLocationLayout } from '../api/locations';
 import { MapOverlay } from './MapOverlay';
@@ -70,6 +71,8 @@ export function RoamingStage({
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
   const quality = useAppStore((state) => state.settings.quality);
   const cameraMode = useAppStore((state) => state.settings.cameraMode);
+  const qualityRef = useRef<QualityTier>(quality);
+  const cameraNoticeTimerRef = useRef<number | null>(null);
   const playthrough = useGameStore((state) => state.playthrough);
   const progress = useGameStore((state) => state.progress);
   const progressStatus = useGameStore((state) => state.progressStatus);
@@ -160,6 +163,46 @@ export function RoamingStage({
   }, [mapOpen, layout.locationId, campusLayout]);
 
   useEffect(() => {
+    qualityRef.current = quality;
+  }, [quality]);
+
+  const clearCameraNoticeTimer = useCallback(() => {
+    if (cameraNoticeTimerRef.current !== null) {
+      window.clearTimeout(cameraNoticeTimerRef.current);
+      cameraNoticeTimerRef.current = null;
+    }
+  }, []);
+
+  const showCameraNotice = useCallback(() => {
+    setCameraNotice('第三人称视角开发中 · 当前为第一人称');
+    clearCameraNoticeTimer();
+    cameraNoticeTimerRef.current = window.setTimeout(() => {
+      cameraNoticeTimerRef.current = null;
+      setCameraNotice(null);
+    }, 2600);
+  }, [clearCameraNoticeTimer]);
+
+  const toggleCameraMode = useCallback(() => {
+    const current = useAppStore.getState().settings.cameraMode;
+    const next: CameraMode = current === 'first' ? 'third' : 'first';
+    useAppStore.getState().setCameraMode(next);
+    // 只有进入 third（开发中占位）才弹提示；切回 first 不弹
+    if (next === 'third') {
+      showCameraNotice();
+    } else {
+      clearCameraNoticeTimer();
+      setCameraNotice(null);
+    }
+  }, [clearCameraNoticeTimer, showCameraNotice]);
+
+  useEffect(
+    () => () => {
+      clearCameraNoticeTimer();
+    },
+    [clearCameraNoticeTimer],
+  );
+
+  useEffect(() => {
     const container = containerRef.current;
     const currentLayout = layoutRef.current;
     if (!container || !currentLayout) {
@@ -246,27 +289,20 @@ export function RoamingStage({
             }
           },
           onError: reportError,
-          onCameraModeNotice: (message) => {
+          onCameraModeToggle: () => {
             if (!disposed) {
-              setCameraNotice(message);
-              window.setTimeout(() => {
-                if (!disposed) {
-                  setCameraNotice(null);
-                }
-              }, 2600);
+              toggleCameraMode();
             }
           },
           onAudioCue: (cue) => {
             audioManager.playCue(cue);
           },
         },
-        quality,
+        // 初始画质只取挂载瞬间的值；后续切换走 setQuality，不重建控制器（保留玩家位置/输入/相机）
+        quality: qualityRef.current,
         ...(createRenderer ? { createRenderer } : {}),
       });
       controllerRef.current = controller;
-      if (controller.getVisualEntry().assetKey === null) {
-        // 当前全部地点为程序化 box 回退（阶段六未引入 GLB），无需提示
-      }
     } catch (error) {
       canvas.remove();
       reportError(error instanceof Error ? error.message : '漫游层初始化失败');
@@ -279,22 +315,23 @@ export function RoamingStage({
       controller?.dispose();
       canvas.remove();
     };
-  }, [layoutKey, createRenderer, quality]);
+  }, [layoutKey, createRenderer, toggleCameraMode]);
 
   useEffect(() => {
-    // 视角模式（V 键预留）：当前仅支持 first；third 只更新状态位（提示由按钮/控制器回调给出）
+    // 画质切换：只更新渲染器像素比与场景细节/雾/阴影，不 dispose/重建 WebGL
     const controller = controllerRef.current as
-      | { setCameraMode?: (mode: 'first' | 'third') => void }
+      | { setQuality?: (tier: QualityTier) => void }
+      | null;
+    controller?.setQuality?.(quality);
+  }, [quality]);
+
+  useEffect(() => {
+    // 视角模式（V 键预留）：store 为唯一状态源，控制器只同步状态位
+    const controller = controllerRef.current as
+      | { setCameraMode?: (mode: CameraMode) => void }
       | null;
     controller?.setCameraMode?.(cameraMode);
   }, [cameraMode]);
-
-  const showCameraNotice = useCallback(() => {
-    setCameraNotice('第三人称视角开发中 · 当前为第一人称');
-    window.setTimeout(() => {
-      setCameraNotice(null);
-    }, 2600);
-  }, []);
 
   const openMenu = useCallback((gallery = false) => {
     setMenuGallery(gallery);
@@ -416,12 +453,7 @@ export function RoamingStage({
             <button
               type="button"
               title="第三人称视角开发中"
-              onClick={() => {
-                useAppStore.getState().setCameraMode(
-                  useAppStore.getState().settings.cameraMode === 'first' ? 'third' : 'first',
-                );
-                showCameraNotice();
-              }}
+              onClick={toggleCameraMode}
               className="pointer-events-auto cursor-pointer font-[inherit] text-[10px] tracking-[inherit] text-[var(--vn-color-text-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--vn-color-text)]"
             >
               <b className="font-medium text-[var(--vn-color-text)]">V</b> 视角（预留/开发中）

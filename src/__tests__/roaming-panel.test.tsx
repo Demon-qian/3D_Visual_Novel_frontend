@@ -311,11 +311,17 @@ describe('RoamingPanel full-viewport stage layout', () => {
 });
 
 describe('RoamingPanel stage six camera placeholder and settings', () => {
+  beforeEach(() => {
+    useAppStore.setState({
+      settings: { muted: false, volume: 0.6, quality: 'medium', cameraMode: 'first' },
+    });
+  });
+
   afterEach(() => {
     localStorage.clear();
   });
 
-  it('shows the V key placeholder hint and a read-only third-person notice without switching camera', () => {
+  it('shows the third-person notice only when entering third and clears it when toggling back to first', () => {
     setRoamingState();
     render(<RoamingPanel createRenderer={createFakeRenderer} />);
 
@@ -326,6 +332,39 @@ describe('RoamingPanel stage six camera placeholder and settings', () => {
     expect(screen.getByRole('status').textContent).toContain('第三人称视角开发中');
     // 视角状态位记录为 third，但实际渲染仍为第一人称（不重构场景）
     expect(useAppStore.getState().settings.cameraMode).toBe('third');
+
+    // 切回 first 不再弹“开发中”，提示被清除，且只有一个提示节点
+    fireEvent.click(viewButton);
+    expect(useAppStore.getState().settings.cameraMode).toBe('first');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('toggles camera mode via the V key through the store (single source of truth)', () => {
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+
+    fireEvent.keyDown(window, { code: 'KeyV' });
+    expect(useAppStore.getState().settings.cameraMode).toBe('third');
+    expect(screen.getByRole('status').textContent).toContain('第三人称视角开发中');
+
+    fireEvent.keyDown(window, { code: 'KeyV' });
+    expect(useAppStore.getState().settings.cameraMode).toBe('first');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('ignores the V key in read-only preview mode', () => {
+    render(
+      <PreviewRoamingStage
+        layout={makeLayout()}
+        locationId="loc_campus"
+        locationName="校园"
+        createRenderer={createFakeRenderer}
+      />,
+    );
+
+    fireEvent.keyDown(window, { code: 'KeyV' });
+    expect(useAppStore.getState().settings.cameraMode).toBe('first');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('shows audio, quality and camera controls in the menu and persists changes', () => {
@@ -351,6 +390,33 @@ describe('RoamingPanel stage six camera placeholder and settings', () => {
     expect(screen.getByRole('button', { name: '视角切换' }).textContent).toContain('第三人称开发中');
     fireEvent.change(screen.getByRole('slider', { name: '音量' }), { target: { value: '30' } });
     expect(useAppStore.getState().settings.volume).toBeCloseTo(0.3, 5);
+  });
+
+  it('switches quality in the menu without disposing or rebuilding the WebGL controller', () => {
+    const disposeSpy = vi.spyOn(RoamingController.prototype, 'dispose');
+    const renderers: ReturnType<typeof createFakeRenderer>[] = [];
+    const createRenderer = vi.fn(() => {
+      const renderer = createFakeRenderer();
+      renderers.push(renderer);
+      return renderer;
+    });
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createRenderer} />);
+    const canvasBefore = screen.getByTestId('roaming-canvas').querySelector('canvas');
+    expect(canvasBefore).toBeTruthy();
+    renderers[0]?.setPixelRatio.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: '菜单' }));
+    fireEvent.click(screen.getByRole('button', { name: '低' }));
+
+    expect(useAppStore.getState().settings.quality).toBe('low');
+    expect(createRenderer).toHaveBeenCalledTimes(1);
+    expect(renderers).toHaveLength(1);
+    expect(renderers[0]?.dispose).not.toHaveBeenCalled();
+    expect(renderers[0]?.forceContextLoss).not.toHaveBeenCalled();
+    expect(disposeSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId('roaming-canvas').querySelector('canvas')).toBe(canvasBefore);
+    expect(renderers[0]?.setPixelRatio).toHaveBeenLastCalledWith(1);
   });
 });
 

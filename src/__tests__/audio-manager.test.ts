@@ -140,15 +140,27 @@ function createStats(): FakeStats {
 function createManager(initial: Partial<GameSettings> = {}) {
   const stats = createStats();
   let persisted: GameSettings = { ...DEFAULT_SETTINGS, ...initial };
+  const contexts: AudioContextLike[] = [];
   const persist = vi.fn((settings: GameSettings) => {
     persisted = settings;
   });
   const manager = new AudioManager({
-    createContext: () => createFakeContext(stats),
+    createContext: () => {
+      const context = createFakeContext(stats);
+      contexts.push(context);
+      return context;
+    },
     loadPersistedSettings: () => ({ ...persisted }),
     persistSettings: persist,
   });
-  return { manager, stats, persist, getPersisted: () => persisted };
+  return { manager, stats, persist, contexts, getPersisted: () => persisted };
+}
+
+/** 等待串行操作链 + AudioContext 异步 resume/suspend 微任务落定。 */
+function flush(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
 }
 
 describe('AudioManager lifecycle', () => {
@@ -164,10 +176,11 @@ describe('AudioManager lifecycle', () => {
     expect(stats.oscillators).toBe(0);
   });
 
-  it('creates and resumes the context on unlock and does not accumulate contexts', () => {
+  it('creates and resumes the context on unlock and does not accumulate contexts', async () => {
     const { manager, stats } = createManager();
 
     manager.unlock();
+    await flush();
     expect(stats.contexts).toBe(1);
     expect(stats.resume).toBe(1);
     expect(manager.isUnlocked()).toBe(true);
@@ -175,29 +188,104 @@ describe('AudioManager lifecycle', () => {
 
     manager.unlock();
     manager.unlock();
+    await flush();
     expect(stats.contexts).toBe(1);
+    expect(stats.resume).toBe(1);
   });
 
-  it('starts ambience only after unlock and switches scenes by stopping old nodes', () => {
+  it('keeps unlocked=false when resume is rejected and retries successfully on the next gesture', async () => {
+    const stats = createStats();
+    let attempts = 0;
+    let shouldFail = true;
+    const manager = new AudioManager({
+      createContext: () => {
+        const context = createFakeContext(stats);
+        const realResume = context.resume.bind(context);
+        context.resume = () => {
+          attempts += 1;
+          if (shouldFail) {
+            shouldFail = false;
+            return Promise.reject(new Error('NotAllowedError'));
+          }
+          return realResume();
+        };
+        return context;
+      },
+      loadPersistedSettings: () => ({ ...DEFAULT_SETTINGS }),
+      persistSettings: () => undefined,
+    });
+
+    manager.unlock();
+    await flush();
+    expect(attempts).toBe(1);
+    expect(manager.isUnlocked()).toBe(false);
+    // 未成功解锁时 cue 不应堆积
+    const oscBefore = stats.oscillators;
+    manager.playCue('ui_click');
+    expect(stats.oscillators).toBe(oscBefore);
+
+    manager.unlock();
+    await flush();
+    expect(attempts).toBe(2);
+    expect(manager.isUnlocked()).toBe(true);
+    expect(manager.getContextState()).toBe('running');
+    manager.playCue('ui_click');
+    expect(stats.oscillators).toBeGreaterThan(oscBefore);
+  });
+
+  it('does not play cues while the context is suspended', async () => {
+    const { manager, stats } = createManager();
+    manager.unlock();
+    await flush();
+    const oscBefore = stats.oscillators;
+    manager.suspend();
+    await flush();
+    expect(manager.getContextState()).toBe('suspended');
+    manager.playCue('ui_click');
+    expect(stats.oscillators).toBe(oscBefore);
+  });
+
+  it('rebuilds the context when a closed context is encountered', async () => {
+    const { manager, stats, contexts } = createManager();
+    manager.unlock();
+    await flush();
+    expect(contexts).toHaveLength(1);
+    contexts[0]!.state = 'closed';
+
+    manager.unlock();
+    await flush();
+    expect(stats.contexts).toBe(2);
+    expect(manager.isUnlocked()).toBe(true);
+    expect(manager.getContextState()).toBe('running');
+  });
+
+  it('starts ambience only after unlock and fades out old scene nodes on switch', async () => {
     const { manager, stats } = createManager();
     manager.setScene('campus');
     manager.unlock();
+    await flush();
     expect(stats.bufferSources).toBeGreaterThan(0);
 
     const beforeOsc = stats.oscillators;
+    const beforeStops = stats.stops;
     const beforeDisconnects = stats.disconnects;
     manager.setScene('library');
 
     expect(manager.getScene()).toBe('library');
     expect(stats.oscillators).toBeGreaterThan(beforeOsc);
+    // 场景切换先淡出并定时停止（now + 0.25），旧节点延迟断开避免硬切爆音
+    expect(stats.stops).toBeGreaterThan(beforeStops);
+    expect(stats.disconnects).toBe(beforeDisconnects);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 320);
+    });
     expect(stats.disconnects).toBeGreaterThan(beforeDisconnects);
-    // 旧场景节点被 stop（环境音节点 + 可能的音效节点）
-    expect(stats.stops).toBeGreaterThan(0);
   });
 
-  it('supports every audio scene key and clears ambience for null', () => {
+  it('supports every audio scene key and clears ambience for null', async () => {
     const { manager, stats } = createManager();
     manager.unlock();
+    await flush();
     for (const scene of AUDIO_SCENE_KEYS) {
       manager.setScene(scene);
       expect(manager.getScene()).toBe(scene);
@@ -208,24 +296,49 @@ describe('AudioManager lifecycle', () => {
     expect(stats.stops).toBeGreaterThan(stopsBefore);
   });
 
-  it('suspends on hide and resumes when visible, only while unlocked', () => {
+  it('suspends on hide and resumes when visible, only while unlocked', async () => {
     const { manager, stats } = createManager();
     manager.suspend();
+    await flush();
     expect(stats.suspend).toBe(0);
 
     manager.unlock();
+    await flush();
     manager.suspend();
+    await flush();
     expect(stats.suspend).toBe(1);
     expect(manager.getContextState()).toBe('suspended');
 
     manager.resume();
+    await flush();
     expect(stats.resume).toBe(2);
     expect(manager.getContextState()).toBe('running');
   });
 
-  it('closes the context on dispose and can be unlocked again for a fresh context', () => {
+  it('serializes suspend/resume so the final state matches the latest intent', async () => {
     const { manager, stats } = createManager();
     manager.unlock();
+    await flush();
+
+    // 先隐藏再恢复：最终必须保持 running，不执行 suspend
+    manager.suspend();
+    manager.resume();
+    await flush();
+    expect(stats.suspend).toBe(0);
+    expect(manager.getContextState()).toBe('running');
+
+    // 先恢复再隐藏：最终必须 suspended
+    manager.resume();
+    manager.suspend();
+    await flush();
+    expect(manager.getContextState()).toBe('suspended');
+    expect(stats.suspend).toBe(1);
+  });
+
+  it('closes the context on dispose and can be unlocked again for a fresh context', async () => {
+    const { manager, stats } = createManager();
+    manager.unlock();
+    await flush();
     manager.setScene('campus');
 
     manager.dispose();
@@ -235,8 +348,12 @@ describe('AudioManager lifecycle', () => {
     expect(stats.disconnects).toBeGreaterThan(0);
 
     manager.unlock();
+    await flush();
     expect(stats.contexts).toBe(2);
     expect(manager.isUnlocked()).toBe(true);
+    const oscBefore = stats.oscillators;
+    manager.playCue('ui_click');
+    expect(stats.oscillators).toBeGreaterThan(oscBefore);
   });
 
   it('degrades silently when Web Audio is unavailable', () => {
@@ -267,9 +384,10 @@ describe('AudioManager mute and settings persistence', () => {
     expect(persist).not.toHaveBeenCalled();
   });
 
-  it('toggles mute, updates the master gain and persists to storage', () => {
+  it('toggles mute, updates the master gain and persists to storage', async () => {
     const { manager, persist, getPersisted } = createManager();
     manager.unlock();
+    await flush();
 
     manager.setMuted(true);
     expect(manager.isMuted()).toBe(true);
@@ -294,12 +412,38 @@ describe('AudioManager mute and settings persistence', () => {
     expect(getPersisted().volume).toBe(0.6);
   });
 
-  it('suppresses cues while muted or before unlock, and plays them once unlocked', () => {
+  it('preserves non-audio settings (quality/cameraMode) when persisting mute or volume', () => {
+    let persisted: GameSettings = {
+      ...DEFAULT_SETTINGS,
+      quality: 'low',
+      cameraMode: 'third',
+    };
+    const manager = new AudioManager({
+      createContext: () => createFakeContext(createStats()),
+      loadPersistedSettings: () => ({ ...persisted }),
+      persistSettings: (settings) => {
+        persisted = settings;
+      },
+    });
+
+    manager.setMuted(true);
+    expect(persisted.muted).toBe(true);
+    expect(persisted.quality).toBe('low');
+    expect(persisted.cameraMode).toBe('third');
+
+    manager.setVolume(0.3);
+    expect(persisted.volume).toBeCloseTo(0.3, 5);
+    expect(persisted.quality).toBe('low');
+    expect(persisted.cameraMode).toBe('third');
+  });
+
+  it('suppresses cues while muted or before unlock, and plays them once unlocked', async () => {
     const { manager, stats } = createManager();
     manager.playCue('ui_click');
     expect(stats.oscillators).toBe(0);
 
     manager.unlock();
+    await flush();
     manager.setMuted(true);
     const mutedOsc = stats.oscillators;
     manager.playCue('interact_prompt');
@@ -310,9 +454,10 @@ describe('AudioManager mute and settings persistence', () => {
     expect(stats.oscillators).toBeGreaterThan(mutedOsc);
   });
 
-  it('synthesizes every cue kind with oscillators or noise bursts', () => {
+  it('synthesizes every cue kind with oscillators or noise bursts', async () => {
     const { manager, stats } = createManager();
     manager.unlock();
+    await flush();
     const oscBefore = stats.oscillators;
     const noiseBefore = stats.bufferSources;
 

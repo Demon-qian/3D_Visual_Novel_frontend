@@ -193,7 +193,10 @@ export function HudMenu({
             type="button"
             aria-pressed={settings.muted}
             onClick={() => {
-              setMuted(!settings.muted);
+              const nextMuted = !settings.muted;
+              setMuted(nextMuted);
+              // 先同步音频管理器，避免取消静音的首个点击提示被旧 muted 状态吞掉
+              audioManager.setMuted(nextMuted);
               audioManager.playCue('ui_click');
             }}
             className="border border-[var(--vn-color-paper-line)] px-2.5 py-1 text-[10px] tracking-[0.06em]"

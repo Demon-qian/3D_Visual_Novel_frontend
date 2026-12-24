@@ -237,6 +237,68 @@ describe('stage six procedural details and atmosphere', () => {
     expect(built.scene.children).toHaveLength(0);
   });
 
+  it('calls dispose on InstancedMesh to release instance buffers during scene disposal', () => {
+    const built = buildScene(campusLayout(), 'high');
+    const instancedMeshes: Array<THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>> = [];
+    built.scene.traverse((object) => {
+      if (object instanceof THREE.InstancedMesh) {
+        instancedMeshes.push(
+          object as THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>,
+        );
+      }
+    });
+    expect(instancedMeshes.length).toBeGreaterThan(0);
+    const spies = instancedMeshes.map((mesh) => vi.spyOn(mesh, 'dispose'));
+    built.dispose();
+    for (const spy of spies) {
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('enables real sun shadows at high quality and updates in place via setQuality', () => {
+    const built = buildScene(campusLayout(), 'high');
+    const sun = built.scene.children.find(
+      (child) => child instanceof THREE.DirectionalLight,
+    ) as THREE.DirectionalLight;
+    expect(sun).toBeInstanceOf(THREE.DirectionalLight);
+    expect(sun.castShadow).toBe(true);
+    expect(sun.shadow.mapSize.width).toBe(1024);
+    const building = built.scene.children.find(
+      (child) =>
+        child instanceof THREE.Mesh &&
+        child.material instanceof THREE.MeshStandardMaterial &&
+        child.castShadow,
+    );
+    expect(building).toBeDefined();
+    expect(built.scene.fog).toBeInstanceOf(THREE.Fog);
+    const oldWindows = built.scene.getObjectByName('vn-windows');
+    expect(oldWindows).toBeInstanceOf(THREE.InstancedMesh);
+    const oldWindowDispose = vi.spyOn(
+      oldWindows as THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>,
+      'dispose',
+    );
+
+    built.setQuality?.('low');
+    expect(built.scene.fog).toBeNull();
+    expect(sun.castShadow).toBe(false);
+    expect(built.scene.getObjectByName('vn-windows')).toBeUndefined();
+    expect(oldWindowDispose).toHaveBeenCalledTimes(1);
+    expect(built.scene.children.length).toBeGreaterThan(0);
+
+    built.setQuality?.('medium');
+    expect(built.scene.fog).toBeInstanceOf(THREE.Fog);
+    expect(sun.castShadow).toBe(false);
+    expect(built.scene.getObjectByName('vn-windows')).toBeInstanceOf(THREE.InstancedMesh);
+    built.dispose();
+
+    const mediumBuilt = buildScene(campusLayout(), 'medium');
+    const mediumSun = mediumBuilt.scene.children.find(
+      (child) => child instanceof THREE.DirectionalLight,
+    ) as THREE.DirectionalLight;
+    expect(mediumSun.castShadow).toBe(false);
+    mediumBuilt.dispose();
+  });
+
   it('applies per-location background/fog/light atmosphere and respects the fog switch', () => {
     const campus = buildScene(campusLayout(), 'medium');
     const library = buildScene({ ...libraryLayout(), id: 'layout_library_v4', layoutVersion: 4 }, 'medium');

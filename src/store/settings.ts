@@ -31,9 +31,9 @@ export const QUALITY_LABELS: Record<QualityTier, string> = {
 export type DetailLevel = 0 | 1 | 2;
 
 export interface QualityBudget {
-  /** 渲染器像素比上限（同时受设备 DPR 限制）。 */
+  /** 渲染器像素比上限（同时受设备 DPR 限制）；高 2 / 中 1.5 / 低 1。 */
   maxPixelRatio: number;
-  /** 是否启用阴影（阶段六程序化场景：预留开关，真实阴影后续）。 */
+  /** 是否启用主方向光阴影（scene.ts 中 sun.castShadow + 建筑投影）。 */
   shadows: boolean;
   /** 是否启用场景雾。 */
   fog: boolean;
@@ -44,7 +44,7 @@ export interface QualityBudget {
 /** 画质档位 → 渲染预算；默认 `medium`（见阶段六方案性能预算）。 */
 export const QUALITY_BUDGETS: Record<QualityTier, QualityBudget> = {
   high: { maxPixelRatio: 2, shadows: true, fog: true, detailLevel: 2 },
-  medium: { maxPixelRatio: 2, shadows: false, fog: true, detailLevel: 1 },
+  medium: { maxPixelRatio: 1.5, shadows: false, fog: true, detailLevel: 1 },
   low: { maxPixelRatio: 1, shadows: false, fog: false, detailLevel: 0 },
 };
 

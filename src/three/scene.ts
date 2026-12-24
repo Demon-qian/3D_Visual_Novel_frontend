@@ -11,6 +11,8 @@ export interface BuiltScene {
   dispose: () => void;
   /** 阶段六：交互高亮（进入门户/触发区时提高描边与透明度）。 */
   setHighlight?: (target: { kind: SceneMarkerKind; id: string } | null) => void;
+  /** 阶段六：运行时切换画质（更新雾/阴影/细节层，不重建场景与控制器）。 */
+  setQuality?: (tier: QualityTier) => void;
   /** 阶段六：实际使用的视觉来源（程序化 box / GLB 回退说明）。 */
   visualSource?: 'procedural' | 'glb';
   /** 阶段六：视觉回退提示（GLB 加载失败时给出可读提示，不白屏）。 */
@@ -194,8 +196,12 @@ function disposeMaterial(material: THREE.Material): void {
   material.dispose();
 }
 
-export function disposeScene(scene: THREE.Scene): void {
-  scene.traverse((object) => {
+export function disposeScene(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    // InstancedMesh 的 instanceMatrix/instanceColor GPU 缓冲需显式释放
+    if (object instanceof THREE.InstancedMesh) {
+      object.dispose();
+    }
     const withGeometry = object as THREE.Object3D & { geometry?: THREE.BufferGeometry };
     withGeometry.geometry?.dispose();
     const withMaterial = object as THREE.Object3D & {
@@ -210,7 +216,7 @@ export function disposeScene(scene: THREE.Scene): void {
       disposeMaterial(material);
     }
   });
-  scene.clear();
+  root.clear();
 }
 
 /** 按后端下发布局程序化生成场景：地面、建筑、碰撞体与触发区标记，不使用外部模型或贴图。 */
@@ -257,31 +263,54 @@ export function buildScene(
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(centerX, layout.spawn.y, centerZ);
+  ground.receiveShadow = true;
   scene.add(ground);
 
+  const configureSunShadow = (enabled: boolean): void => {
+    sun.castShadow = enabled;
+    if (!enabled) {
+      return;
+    }
+    const shadowExtent =
+      Math.max(extent.maxX - extent.minX, extent.maxZ - extent.minZ) / 2 + 8;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -shadowExtent;
+    sun.shadow.camera.right = shadowExtent;
+    sun.shadow.camera.top = shadowExtent;
+    sun.shadow.camera.bottom = -shadowExtent;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 120;
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = -0.0005;
+  };
+  configureSunShadow(profile.shadows);
+
+  const buildingMeshes: THREE.Mesh[] = [];
   layout.geometry.buildings.forEach((box, index) => {
     const color = buildingColor(box.id, index);
-    scene.add(
-      createBoxMesh(
-        box.bounds,
-        new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0.05 }),
-      ),
+    const mesh = createBoxMesh(
+      box.bounds,
+      new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0.05 }),
     );
+    mesh.castShadow = profile.shadows;
+    mesh.receiveShadow = true;
+    buildingMeshes.push(mesh);
+    scene.add(mesh);
   });
 
   for (const box of layout.geometry.colliders) {
-    scene.add(
-      createBoxMesh(
-        box.bounds,
-        new THREE.MeshStandardMaterial({
-          color: '#94a3b8',
-          roughness: 0.6,
-          metalness: 0,
-          transparent: true,
-          opacity: 0.35,
-        }),
-      ),
+    const mesh = createBoxMesh(
+      box.bounds,
+      new THREE.MeshStandardMaterial({
+        color: '#94a3b8',
+        roughness: 0.6,
+        metalness: 0,
+        transparent: true,
+        opacity: 0.35,
+      }),
     );
+    mesh.receiveShadow = true;
+    scene.add(mesh);
   }
 
   const markers = new Map<
@@ -357,9 +386,45 @@ export function buildScene(
     }
   };
 
+  /** 运行时切换画质：只更新雾/阴影/细节层，不重建场景（保留玩家、输入与相机）。 */
+  const setQuality = (tier: QualityTier): void => {
+    const nextProfile = qualityProfile(tier);
+    if (nextProfile.fog) {
+      scene.fog = new THREE.Fog(atmosphere.fogColor, atmosphere.fogNear, atmosphere.fogFar);
+    } else {
+      scene.fog = null;
+    }
+    configureSunShadow(nextProfile.shadows);
+    for (const mesh of buildingMeshes) {
+      mesh.castShadow = nextProfile.shadows;
+    }
+    // 阴影开关变化时需要让材质重新编译（Three.js 阴影相关 shader 分支）
+    scene.traverse((object) => {
+      const withMaterial = object as THREE.Object3D & {
+        material?: THREE.Material | THREE.Material[];
+      };
+      if (!withMaterial.material) {
+        return;
+      }
+      const materials = Array.isArray(withMaterial.material)
+        ? withMaterial.material
+        : [withMaterial.material];
+      for (const material of materials) {
+        material.needsUpdate = true;
+      }
+    });
+    const existingDetails = scene.getObjectByName('vn-details');
+    if (existingDetails) {
+      scene.remove(existingDetails);
+      disposeScene(existingDetails);
+    }
+    scene.add(buildProceduralDetails(layout, nextProfile.detailLevel));
+  };
+
   return {
     scene,
     setHighlight,
+    setQuality,
     visualSource: 'procedural',
     visualNotice,
     dispose: () => {

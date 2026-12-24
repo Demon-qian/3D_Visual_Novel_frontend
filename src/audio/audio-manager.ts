@@ -193,10 +193,15 @@ export class AudioManager {
   private settings: GameSettings;
   private context: AudioContextLike | null = null;
   private master: AudioGainLike | null = null;
+  private ambienceGain: AudioGainLike | null = null;
   private ambienceNodes: AudioNodeLike[] = [];
   private noiseBuffer: AudioBufferLike | null = null;
   private scene: AudioSceneKey | null = null;
   private unlocked = false;
+  /** 页面可见性期望的运行态：suspend/resume 串行链以此为准，避免快速切换后最终态反了。 */
+  private desiredRunning = true;
+  private operationChain: Promise<void> = Promise.resolve();
+  private fadeTimers = new Set<ReturnType<typeof setTimeout>>();
   private bgmSource: BgmSource = { kind: 'synth', label: '程序化和弦占位（BGM 占位）' };
 
   constructor(options: AudioManagerOptions = {}) {
@@ -241,12 +246,46 @@ export class AudioManager {
 
   /**
    * 首次用户交互后调用：创建/恢复 AudioContext 并启动当前场景环境音。
+   * 只有 resume 成功或上下文已处于 running 才标记 unlocked（自动播放策略拒绝时保留可重试状态）。
    * 静音状态下也允许创建上下文（保持恢复后的状态一致），只是主增益为 0。
    */
   unlock(): void {
-    this.unlocked = true;
+    if (this.unlocked && this.context && this.context.state === 'running') {
+      return;
+    }
+    this.desiredRunning = true;
     this.ensureContext();
-    this.resumeContext();
+    const context = this.context;
+    if (!context) {
+      return;
+    }
+    if (context.state === 'running') {
+      this.markUnlocked();
+      return;
+    }
+    this.enqueue(async () => {
+      if (this.context !== context) {
+        return;
+      }
+      if (context.state === 'closed') {
+        return;
+      }
+      if (context.state !== 'running') {
+        try {
+          const result = context.resume();
+          if (result instanceof Promise) {
+            await result;
+          }
+        } catch {
+          // 自动播放策略/系统拒绝：不标记 unlocked，下一次用户交互可重试
+          return;
+        }
+      }
+      if (this.context !== context || context.state !== 'running') {
+        return;
+      }
+      this.markUnlocked();
+    });
   }
 
   setScene(scene: AudioSceneKey | null): void {
@@ -258,7 +297,7 @@ export class AudioManager {
       return;
     }
     this.ensureContext();
-    this.stopAmbience();
+    this.stopAmbience(false);
     if (scene) {
       this.startAmbience(scene);
     }
@@ -270,52 +309,120 @@ export class AudioManager {
   }
 
   dispose(): void {
-    this.stopAmbience();
+    this.stopAmbience(true);
+    for (const timer of this.fadeTimers) {
+      clearTimeout(timer);
+    }
+    this.fadeTimers.clear();
     const context = this.context;
     this.context = null;
     this.master = null;
+    this.ambienceGain = null;
     this.noiseBuffer = null;
     this.unlocked = false;
+    this.desiredRunning = true;
     if (context) {
       try {
-        void context.close();
+        const result = context.close();
+        if (result instanceof Promise) {
+          void result.catch(() => undefined);
+        }
       } catch {
         // 关闭失败不影响清理
       }
     }
   }
 
-  /** 页面隐藏：暂停上下文；恢复可见时 resume（仍处于 unlocked 才恢复）。 */
+  /** 页面隐藏：暂停上下文；恢复可见时 resume（仍处于 unlocked 才恢复）。通过串行链避免与 resume 竞态。 */
   suspend(): void {
-    if (!this.context || this.context.state !== 'running') {
+    this.desiredRunning = false;
+    const context = this.context;
+    if (!context) {
       return;
     }
-    try {
-      void this.context.suspend();
-    } catch {
-      // 忽略
-    }
+    this.enqueue(async () => {
+      if (
+        this.desiredRunning ||
+        this.context !== context ||
+        context.state !== 'running'
+      ) {
+        return;
+      }
+      try {
+        const result = context.suspend();
+        if (result instanceof Promise) {
+          await result;
+        }
+      } catch {
+        // 忽略
+      }
+    });
   }
 
   resume(): void {
-    if (!this.context || !this.unlocked || this.context.state !== 'suspended') {
+    this.desiredRunning = true;
+    const context = this.context;
+    if (!context || !this.unlocked || context.state !== 'suspended') {
       return;
     }
-    this.resumeContext();
+    this.enqueue(async () => {
+      if (
+        !this.desiredRunning ||
+        this.context !== context ||
+        context.state !== 'suspended'
+      ) {
+        return;
+      }
+      try {
+        const result = context.resume();
+        if (result instanceof Promise) {
+          await result;
+        }
+      } catch {
+        // 忽略，下次交互/可见性恢复再试
+      }
+    });
+  }
+
+  private enqueue(operation: () => void | Promise<void>): void {
+    this.operationChain = this.operationChain.then(operation).catch(() => undefined);
+  }
+
+  /** resume 成功/上下文已在运行时才置为解锁并启动当前场景环境音。 */
+  private markUnlocked(): void {
+    if (this.unlocked) {
+      return;
+    }
+    this.unlocked = true;
+    if (this.scene && this.context) {
+      this.stopAmbience(true);
+      this.startAmbience(this.scene);
+    }
   }
 
   /** 切换静音并持久化；主增益即时跟进。 */
   setMuted(muted: boolean): void {
-    this.updateSettings({ ...this.settings, muted });
+    if (this.settings.muted === muted) {
+      return;
+    }
+    this.updateSettings({ muted });
   }
 
   setVolume(volume: number): void {
     const clamped = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : DEFAULT_VOLUME));
-    this.updateSettings({ ...this.settings, volume: clamped });
+    if (this.settings.volume === clamped) {
+      return;
+    }
+    this.updateSettings({ volume: clamped });
   }
 
   playCue(cue: AudioCue): void {
-    if (!this.unlocked || this.settings.muted || !this.context) {
+    if (
+      !this.unlocked ||
+      this.settings.muted ||
+      !this.context ||
+      this.context.state !== 'running'
+    ) {
       return;
     }
     const context = this.context;
@@ -346,9 +453,15 @@ export class AudioManager {
     }
   }
 
-  private updateSettings(next: GameSettings): void {
-    this.settings = next;
-    this.persistSettings(next);
+  private updateSettings(patch: Partial<Pick<GameSettings, 'muted' | 'volume'>>): void {
+    this.settings = { ...this.settings, ...patch };
+    // 与最新已存设置合并，避免音频管理器内部旧副本覆盖 quality/cameraMode 等其他设置
+    const latest = this.loadPersistedSettings();
+    this.persistSettings({
+      ...latest,
+      muted: this.settings.muted,
+      volume: this.settings.volume,
+    });
     this.applyMasterGain();
   }
 
@@ -369,8 +482,16 @@ export class AudioManager {
   }
 
   private ensureContext(): void {
-    if (this.context) {
+    if (this.context && this.context.state !== 'closed') {
       return;
+    }
+    if (this.context && this.context.state === 'closed') {
+      // 上下文已关闭（例如浏览器的关闭或外部调用）：清理残留后重建
+      this.stopAmbience(true);
+      this.context = null;
+      this.master = null;
+      this.ambienceGain = null;
+      this.noiseBuffer = null;
     }
     try {
       const context = this.createContext();
@@ -379,30 +500,10 @@ export class AudioManager {
       master.gain.value = this.settings.muted ? 0 : this.settings.volume;
       master.connect(context.destination);
       this.master = master;
-      if (this.scene) {
-        this.startAmbience(this.scene);
-      }
     } catch {
       // Web Audio 不可用（或构造失败）时静默降级，不影响 3D 漫游
       this.context = null;
       this.master = null;
-    }
-  }
-
-  private resumeContext(): void {
-    const context = this.context;
-    if (!context || context.state === 'running' || context.state === 'closed') {
-      return;
-    }
-    try {
-      const result = context.resume();
-      if (result instanceof Promise) {
-        void result.catch(() => {
-          // 自动播放策略未满足时忽略，下次用户交互会再次尝试
-        });
-      }
-    } catch {
-      // 忽略
     }
   }
 
@@ -415,7 +516,7 @@ export class AudioManager {
     const gain = context.createGain();
     gain.gain.value = 1;
     gain.connect(master);
-    this.ambienceNodes.push(gain);
+    this.ambienceGain = gain;
     return gain;
   }
 
@@ -485,22 +586,69 @@ export class AudioManager {
     }
   }
 
-  private stopAmbience(): void {
+  /**
+   * 停止环境音。`immediate=false`（场景切换）先对 ambienceGain 做约 0.2s 淡出再于 now+0.25 停止节点，
+   * 避免硬切爆音；`immediate=true`（退出登录/卸载/重建上下文）立即停止并断开。
+   */
+  private stopAmbience(immediate = true): void {
+    const context = this.context;
+    const ambienceGain = this.ambienceGain;
     const nodes = this.ambienceNodes;
+    this.ambienceGain = null;
     this.ambienceNodes = [];
-    for (const node of nodes) {
-      try {
-        const stoppable = node as unknown as { stop?: (time?: number) => void };
-        stoppable.stop?.();
-      } catch {
-        // 已停止的节点忽略
+    if (nodes.length === 0 && !ambienceGain) {
+      return;
+    }
+    const stopNodes = (at?: number): void => {
+      for (const node of nodes) {
+        try {
+          const stoppable = node as unknown as { stop?: (time?: number) => void };
+          if (at === undefined) {
+            stoppable.stop?.();
+          } else {
+            stoppable.stop?.(at);
+          }
+        } catch {
+          // 已停止的节点忽略
+        }
       }
+    };
+    const disconnectAll = (): void => {
       try {
-        node.disconnect();
+        ambienceGain?.disconnect();
       } catch {
         // 忽略
       }
+      for (const node of nodes) {
+        try {
+          node.disconnect();
+        } catch {
+          // 忽略
+        }
+      }
+    };
+    if (immediate || !context || !ambienceGain) {
+      stopNodes();
+      disconnectAll();
+      return;
     }
+    const now = context.currentTime;
+    try {
+      ambienceGain.gain.cancelScheduledValues(now);
+      ambienceGain.gain.setValueAtTime(1, now);
+      ambienceGain.gain.linearRampToValueAtTime(GAIN_FLOOR, now + 0.2);
+    } catch {
+      // 参数调度失败时退回立即停止
+      stopNodes();
+      disconnectAll();
+      return;
+    }
+    stopNodes(now + 0.25);
+    const timer = setTimeout(() => {
+      this.fadeTimers.delete(timer);
+      disconnectAll();
+    }, 280);
+    this.fadeTimers.add(timer);
   }
 
   private getNoiseBuffer(): AudioBufferLike | null {

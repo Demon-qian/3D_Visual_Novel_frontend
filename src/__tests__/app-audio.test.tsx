@@ -6,7 +6,9 @@ import { useAppStore } from '../store/useAppStore';
 import { useGameStore } from '../store/useGameStore';
 
 const audioMock = vi.hoisted(() => ({
+  unlocked: false,
   unlock: vi.fn(),
+  isUnlocked: vi.fn(),
   setScene: vi.fn(),
   setMuted: vi.fn(),
   setVolume: vi.fn(),
@@ -96,6 +98,14 @@ const authenticated: SessionBootstrapResult = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  audioMock.unlocked = false;
+  audioMock.isUnlocked.mockImplementation(() => audioMock.unlocked);
+  audioMock.unlock.mockImplementation(() => {
+    audioMock.unlocked = true;
+  });
+  audioMock.close.mockImplementation(() => {
+    audioMock.unlocked = false;
+  });
   bootstrapMock.mockResolvedValue(authenticated);
   useAppStore.setState({ backendStatus: 'idle', backendMessage: null });
   useAppStore.setState({
@@ -119,10 +129,38 @@ describe('App audio lifecycle', () => {
     expect(audioMock.unlock).toHaveBeenCalledTimes(1);
     expect(audioMock.setScene).toHaveBeenCalledWith('library');
 
-    // 仅首次交互解锁
+    // 仅首次交互解锁（isUnlocked 已为 true 时不再重复调用）
     fireEvent.pointerDown(window);
     fireEvent.keyDown(window, { code: 'KeyW' });
     expect(audioMock.unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps retrying gesture unlock when resume was rejected', async () => {
+    audioMock.unlocked = false;
+    // 模拟自动播放策略拒绝：unlock 未成功，isUnlocked 仍为 false
+    audioMock.unlock.mockImplementation(() => undefined);
+    render(<App />);
+    await screen.findByRole('main', { name: '游戏主界面' });
+
+    fireEvent.pointerDown(window);
+    fireEvent.pointerDown(window);
+    fireEvent.keyDown(window, { code: 'KeyW' });
+    expect(audioMock.unlock).toHaveBeenCalledTimes(3);
+  });
+
+  it('re-arms audio unlocking after logout closes the audio manager', async () => {
+    render(<App />);
+    await screen.findByRole('main', { name: '游戏主界面' });
+
+    fireEvent.pointerDown(window);
+    expect(audioMock.unlock).toHaveBeenCalledTimes(1);
+
+    // 退出登录 / 组件关闭上下文后 isUnlocked 回到 false，下一次交互应再次触发解锁
+    audioMock.close();
+    expect(audioMock.isUnlocked()).toBe(false);
+    fireEvent.pointerDown(window);
+    expect(audioMock.unlock).toHaveBeenCalledTimes(2);
+    expect(audioMock.unlocked).toBe(true);
   });
 
   it('suspends audio when the page becomes hidden and resumes when visible', async () => {

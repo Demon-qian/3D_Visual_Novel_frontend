@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  DEFAULT_SETTINGS,
   loadSettings,
   saveSettings,
   type CameraMode,
@@ -53,7 +54,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ settings });
   },
   resetSettings: () => {
-    const settings = loadSettings();
+    const settings = { ...DEFAULT_SETTINGS };
+    saveSettings(settings);
     set({ settings });
   },
 }));

@@ -23,7 +23,7 @@ import { findActivePortal } from './portal';
 import { buildScene, type BuiltScene } from './scene';
 import { findActiveZone } from './trigger';
 import type { QualityTier, CameraMode } from '../store/settings';
-import { resolvePixelRatio, resolveVisualEntry } from './visual-registry';
+import { qualityProfile, resolvePixelRatio, resolveVisualEntry } from './visual-registry';
 
 export interface RendererLike {
   setSize(width: number, height: number, updateStyle?: boolean): void;
@@ -32,6 +32,8 @@ export interface RendererLike {
   dispose(): void;
   /** Three.js 的 dispose() 不释放 WebGL context；支持时在 dispose 阶段显式释放。 */
   forceContextLoss?: () => void;
+  /** 高画质阴影开关（真实 WebGLRenderer 具备；测试替身可省略）。 */
+  shadowMap?: { enabled: boolean };
 }
 
 export type RendererFactory = (canvas: HTMLCanvasElement) => RendererLike;
@@ -50,8 +52,8 @@ export interface RoamingHandlers {
   onPlayerUpdate?: (state: { x: number; z: number; yaw: number }) => void;
   onLockChange?: (locked: boolean) => void;
   onError?: (message: string) => void;
-  /** 阶段六：V 键占位提示（第三人称尚未实现，只显示只读提示）。 */
-  onCameraModeNotice?: (message: string) => void;
+  /** 阶段六：V 键占位开关（视角状态唯一来源是 store，控制器只负责转发按键）。 */
+  onCameraModeToggle?: () => void;
   /** 阶段六：漫游层事件音效提示（门户/触发区提示、开门、脚步等，由音频管理器合成）。 */
   onAudioCue?: (cue: 'interact_prompt' | 'door' | 'footstep') => void;
 }
@@ -73,8 +75,6 @@ export interface RoamingControllerOptions {
 
 const INTERACT_KEY = 'KeyE';
 const VIEW_KEY = 'KeyV';
-const MAX_PIXEL_RATIO = 2;
-const CAMERA_MODE_NOT_READY_NOTICE = '第三人称视角开发中 · 当前为第一人称';
 
 function createWebGLRenderer(canvas: HTMLCanvasElement): RendererLike {
   return new THREE.WebGLRenderer({
@@ -137,7 +137,7 @@ export class RoamingController {
   private activePortal: Portal | null = null;
   /** 左右 Shift 分别记录，松开一侧不会误清另一侧；锁定时才生效。 */
   private readonly shiftKeys = new Set<string>();
-  private readonly quality: QualityTier;
+  private quality: QualityTier;
   private readonly visualEntry: ReturnType<typeof resolveVisualEntry>;
   private cameraMode: CameraMode;
   private wasInActiveTarget = false;
@@ -180,8 +180,11 @@ export class RoamingController {
       options.cancelFrame ?? ((handle) => view.cancelAnimationFrame(handle));
 
     this.renderer.setPixelRatio(
-      Math.min(view.devicePixelRatio || 1, MAX_PIXEL_RATIO, resolvePixelRatio(this.quality, view.devicePixelRatio || 1)),
+      resolvePixelRatio(this.quality, view.devicePixelRatio || 1),
     );
+    if (this.renderer.shadowMap) {
+      this.renderer.shadowMap.enabled = qualityProfile(this.quality).shadows;
+    }
     this.handleResize();
     this.syncCamera();
 
@@ -239,12 +242,28 @@ export class RoamingController {
     return this.cameraMode;
   }
 
+  /** 只同步状态位；提示文案与开关动作由 store / HUD 唯一状态源负责，避免双份定时器。 */
   setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
-    if (mode === 'third') {
-      // 第三人称角色/相机尚未实现：保持第一人称渲染并给出只读提示
-      this.handlers.onCameraModeNotice?.(CAMERA_MODE_NOT_READY_NOTICE);
+  }
+
+  /**
+   * 阶段六：运行时切换画质——只更新像素比、阴影开关与场景细节/雾，
+   * 不重建 renderer/scene/controller，保留玩家位置、输入与相机状态。
+   */
+  setQuality(quality: QualityTier): void {
+    if (this.disposed || quality === this.quality) {
+      return;
     }
+    this.quality = quality;
+    const profile = qualityProfile(quality);
+    this.renderer.setPixelRatio(
+      resolvePixelRatio(quality, this.view.devicePixelRatio || 1),
+    );
+    if (this.renderer.shadowMap) {
+      this.renderer.shadowMap.enabled = profile.shadows;
+    }
+    this.builtScene.setQuality?.(quality);
   }
 
   /** 阶段六：视觉注册表条目（当前为程序化 box 回退；后续 GLB 替换只改注册表）。 */
@@ -342,6 +361,11 @@ export class RoamingController {
 
   private updateAudioCues(moved: boolean): void {
     const inActiveTarget = Boolean(this.activePortal || this.activeZone);
+    // 暂停（地图打开/请求中）或只读预览态不播交互提示与脚步，避免误导或叠加音效
+    if (this.handlers.isPaused() || !this.isInteractable()) {
+      this.wasInActiveTarget = inActiveTarget;
+      return;
+    }
     if (inActiveTarget && !this.wasInActiveTarget) {
       this.handlers.onAudioCue?.('interact_prompt');
     }
@@ -507,13 +531,11 @@ export class RoamingController {
       return;
     }
     if (event.code === VIEW_KEY) {
-      // 阶段六 V 键预留：只切换状态位并提示第三人称开发中，不改变第一人称渲染
-      if (event.repeat) {
+      // 阶段六 V 键预留：只触发 store 的动作（单一状态源），预览态/地图打开/请求中不响应
+      if (event.repeat || this.handlers.isPaused() || !this.isInteractable()) {
         return;
       }
-      this.setCameraMode(this.cameraMode === 'first' ? 'third' : 'first');
-      // 第三人称未实现：切换回 first 保持实际相机一致
-      this.cameraMode = 'first';
+      this.handlers.onCameraModeToggle?.();
       return;
     }
     if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
@@ -558,6 +580,9 @@ export class RoamingController {
     if (width <= 0 || height <= 0) {
       return;
     }
+    this.renderer.setPixelRatio(
+      resolvePixelRatio(this.quality, this.view.devicePixelRatio || 1),
+    );
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();

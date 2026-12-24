@@ -85,23 +85,19 @@ export default function App() {
     }
   }, [session?.authenticated, audioScene]);
 
-  // 阶段六音频：首次用户交互后解锁；退出登录释放；页面隐藏 suspend，恢复可见 resume
+  // 阶段六音频：用户交互解锁；监听常驻（解锁失败/退出登录 close 后下一次交互可重试，不会永久静默）
   useEffect(() => {
-    let unlocked = false;
-    const unlockOnce = (): void => {
-      if (unlocked) {
+    const unlockOnGesture = (): void => {
+      if (audioManager.isUnlocked()) {
         return;
       }
-      unlocked = true;
-      window.removeEventListener('pointerdown', unlockOnce);
-      window.removeEventListener('keydown', unlockOnce);
       audioManager.unlock();
     };
-    window.addEventListener('pointerdown', unlockOnce);
-    window.addEventListener('keydown', unlockOnce);
+    window.addEventListener('pointerdown', unlockOnGesture);
+    window.addEventListener('keydown', unlockOnGesture);
     return () => {
-      window.removeEventListener('pointerdown', unlockOnce);
-      window.removeEventListener('keydown', unlockOnce);
+      window.removeEventListener('pointerdown', unlockOnGesture);
+      window.removeEventListener('keydown', unlockOnGesture);
     };
   }, []);
 

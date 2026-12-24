@@ -9,6 +9,7 @@ import {
   normalizeSettings,
   saveSettings,
 } from '../store/settings';
+import { useAppStore } from '../store/useAppStore';
 import {
   VISUAL_REGISTRY,
   qualityProfile,
@@ -57,6 +58,16 @@ describe('game settings persistence', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
   });
 
+  it('resetSettings writes default settings instead of reloading stored values', () => {
+    saveSettings({ muted: true, volume: 0.1, quality: 'high', cameraMode: 'third' });
+    useAppStore.setState({
+      settings: { muted: true, volume: 0.1, quality: 'high', cameraMode: 'third' },
+    });
+    useAppStore.getState().resetSettings();
+    expect(useAppStore.getState().settings).toEqual(DEFAULT_SETTINGS);
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+
   it('maps locations to audio scene keys with campus fallback', () => {
     expect(audioSceneForLocation('loc_campus')).toBe('campus');
     expect(audioSceneForLocation('loc_library')).toBe('library');
@@ -76,7 +87,7 @@ describe('quality tiers and visual registry', () => {
       detailLevel: 2,
     });
     expect(QUALITY_BUDGETS.medium).toEqual({
-      maxPixelRatio: 2,
+      maxPixelRatio: 1.5,
       shadows: false,
       fog: true,
       detailLevel: 1,
@@ -94,7 +105,7 @@ describe('quality tiers and visual registry', () => {
   it('caps the pixel ratio by quality tier and device DPR', () => {
     expect(resolvePixelRatio('high', 1.5)).toBe(1.5);
     expect(resolvePixelRatio('high', 3)).toBe(2);
-    expect(resolvePixelRatio('medium', 2)).toBe(2);
+    expect(resolvePixelRatio('medium', 2)).toBe(1.5);
     expect(resolvePixelRatio('low', 2)).toBe(1);
     expect(resolvePixelRatio('low', 0)).toBe(1);
   });
