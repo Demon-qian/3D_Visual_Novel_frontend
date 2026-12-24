@@ -16,6 +16,7 @@
   --vn-color-paper-ink: #26211a;
   --vn-color-paper-ink-soft: #5b5243;
   --vn-color-paper-line: rgba(38, 33, 26, 0.16);
+  --vn-color-paper-line-strong: rgba(38, 33, 26, 0.45);
   /* 深底上的文字 */
   --vn-color-text-strong: #f1e9d8;
   --vn-color-text: #d9d1c0;
@@ -27,6 +28,11 @@
   --vn-color-accent-strong: #d8794c;
   --vn-color-accent-soft: rgba(194, 101, 60, 0.16);
   --vn-color-accent-ink: #1a0f0a;
+  /* 米纸上的铜橙强调（比深底强调更深，保证纸面可读性） */
+  --vn-color-accent-paper: #9c4a27;
+  /* 场景触发区标记色（3D 场景 / 小地图 / 全屏地图共用） */
+  --vn-color-zone: #22d3ee;
+  --vn-color-zone-strong: #67e8f9;
   --vn-color-danger: #c05a50;
   --vn-color-danger-soft: rgba(192, 90, 80, 0.14);
   --vn-color-shadow: rgba(0, 0, 0, 0.45);
@@ -110,7 +116,7 @@ body {
 }
 
 .vn-paper .vn-eyebrow {
-  color: #9c4a27;
+  color: var(--vn-color-accent-paper);
 }
 
 .vn-btn-archive {

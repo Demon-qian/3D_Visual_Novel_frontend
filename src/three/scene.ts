@@ -13,6 +13,15 @@ export interface BuiltScene {
 const GROUND_MARGIN = 40;
 const BUILDING_COLORS = ['#475569', '#3f6212', '#7c2d12', '#1e3a8a', '#6b21a8'] as const;
 const FALLBACK_BUILDING_COLOR = '#475569';
+
+/** 读取 styles.css 的设计 token；无 DOM 或未定义时回退默认值（Three.js 不直接支持 var()）。 */
+function cssColor(name: string, fallback: string): string {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') {
+    return fallback;
+  }
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
 const TEXTURE_KEYS = [
   'map',
   'alphaMap',
@@ -194,11 +203,15 @@ export function buildScene(layout: SceneLayout): BuiltScene {
     });
   };
 
+  const zoneColor = cssColor('--vn-color-zone', '#22d3ee');
+  const zoneHighlightColor = cssColor('--vn-color-zone-strong', '#67e8f9');
+  const portalColor = cssColor('--vn-color-accent', '#c2653c');
+  const portalHighlightColor = cssColor('--vn-color-accent-strong', '#d8794c');
   for (const zone of layout.triggerZones) {
-    addMarker('zone', zone.id, zone.bounds, '#22d3ee', '#67e8f9', 0.18, 0.32);
+    addMarker('zone', zone.id, zone.bounds, zoneColor, zoneHighlightColor, 0.18, 0.32);
   }
   for (const portal of layout.portals ?? []) {
-    addMarker('portal', portal.id, portal.bounds, '#c2653c', '#d8794c', 0.2, 0.42);
+    addMarker('portal', portal.id, portal.bounds, portalColor, portalHighlightColor, 0.2, 0.42);
   }
 
   const setHighlight = (

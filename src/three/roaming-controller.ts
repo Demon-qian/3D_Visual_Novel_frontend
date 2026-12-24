@@ -70,6 +70,17 @@ function createWebGLRenderer(canvas: HTMLCanvasElement): RendererLike {
   });
 }
 
+function isEditableTarget(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement | null;
+  if (!target) {
+    return false;
+  }
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable) {
+    return true;
+  }
+  return false;
+}
+
 function setMoveKey(input: MoveInput, code: string, pressed: boolean): boolean {
   switch (code) {
     case 'KeyW':
@@ -110,7 +121,8 @@ export class RoamingController {
   private readonly player: { x: number; y: number; z: number; yaw: number; pitch: number };
   private activeZone: TriggerZone | null = null;
   private activePortal: Portal | null = null;
-  private sprinting = false;
+  /** 左右 Shift 分别记录，松开一侧不会误清另一侧；锁定时才生效。 */
+  private readonly shiftKeys = new Set<string>();
   private locked = false;
   private disposed = false;
   private frameHandle: number | null = null;
@@ -198,6 +210,13 @@ export class RoamingController {
     return this.locked;
   }
 
+  /** 释放指针锁定（打开全屏地图等需要鼠标操作的 UI 时调用）；未锁定或无 API 时安全无操作。 */
+  releasePointerLock(): void {
+    if (this.doc.pointerLockElement === this.canvas && typeof this.doc.exitPointerLock === 'function') {
+      this.doc.exitPointerLock();
+    }
+  }
+
   dispose(): void {
     if (this.disposed) {
       return;
@@ -218,9 +237,7 @@ export class RoamingController {
     this.view.removeEventListener('resize', this.handleResize);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
-    if (this.doc.pointerLockElement === this.canvas && typeof this.doc.exitPointerLock === 'function') {
-      this.doc.exitPointerLock();
-    }
+    this.releasePointerLock();
     this.locked = false;
     this.clearInput();
     this.builtScene.dispose();
@@ -241,7 +258,7 @@ export class RoamingController {
         this.input,
         this.player.yaw,
         deltaSeconds,
-        resolveMoveSpeed(this.sprinting),
+        resolveMoveSpeed(this.locked && this.shiftKeys.size > 0),
       );
       if (delta.dx !== 0 || delta.dz !== 0) {
         const next = moveWithCollision(
@@ -275,13 +292,20 @@ export class RoamingController {
     this.camera.rotation.set(this.player.pitch, this.player.yaw, 0);
   }
 
+  private isInteractable(): boolean {
+    return this.handlers.isInteractable?.() !== false;
+  }
+
   private updateActiveZone(): void {
     const zone = findActiveZone(this.zones, this.player);
     if ((zone?.id ?? null) === (this.activeZone?.id ?? null)) {
       return;
     }
     this.activeZone = zone;
-    this.handlers.onActiveZoneChange(zone);
+    // 只读预览态不回调、不显示交互提示；避免“可交互”误导
+    if (this.isInteractable()) {
+      this.handlers.onActiveZoneChange(zone);
+    }
     this.syncHighlight();
   }
 
@@ -291,12 +315,18 @@ export class RoamingController {
       return;
     }
     this.activePortal = portal;
-    this.handlers.onActivePortalChange?.(portal);
+    if (this.isInteractable()) {
+      this.handlers.onActivePortalChange?.(portal);
+    }
     this.syncHighlight();
   }
 
-  /** 交互高亮：门户优先于触发区，与 E 交互排序一致。 */
+  /** 交互高亮：门户优先于触发区，与 E 交互排序一致；预览态始终不亮高亮。 */
   private syncHighlight(): void {
+    if (!this.isInteractable()) {
+      this.builtScene.setHighlight?.(null);
+      return;
+    }
     if (this.activePortal) {
       this.builtScene.setHighlight?.({ kind: 'portal', id: this.activePortal.id });
     } else if (this.activeZone) {
@@ -311,14 +341,14 @@ export class RoamingController {
     this.input.backward = false;
     this.input.left = false;
     this.input.right = false;
-    this.sprinting = false;
+    this.shiftKeys.clear();
   }
 
   private tryInteract(): boolean {
     if (this.disposed || !this.locked || this.handlers.isPaused()) {
       return false;
     }
-    if (this.handlers.isInteractable?.() === false) {
+    if (!this.isInteractable()) {
       return false;
     }
     // 阶段六：门户优先于触发区（两者重叠时由控制器排序，见方案 2.1）
@@ -361,6 +391,10 @@ export class RoamingController {
       this.tryInteract();
       return;
     }
+    // 暂停态（全屏地图打开 / 请求进行中）禁止重新锁定，避免地图下方误锁
+    if (this.handlers.isPaused()) {
+      return;
+    }
     this.requestPointerLock();
   };
 
@@ -373,9 +407,8 @@ export class RoamingController {
       return;
     }
     this.locked = locked;
-    if (!locked) {
-      this.clearInput();
-    }
+    // 无论锁定还是解锁都清空输入，防止松开 Shift 的 keyup 丢在切换期间残留冲刺
+    this.clearInput();
     this.handlers.onLockChange?.(locked);
   };
 
@@ -401,7 +434,7 @@ export class RoamingController {
   };
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
-    if (this.disposed) {
+    if (this.disposed || isEditableTarget(event)) {
       return;
     }
     if (event.code === INTERACT_KEY) {
@@ -411,7 +444,7 @@ export class RoamingController {
       return;
     }
     if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
-      this.sprinting = true;
+      this.shiftKeys.add(event.code);
       return;
     }
     if (setMoveKey(this.input, event.code, true) && this.locked) {
@@ -420,11 +453,11 @@ export class RoamingController {
   };
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
-    if (this.disposed) {
+    if (this.disposed || isEditableTarget(event)) {
       return;
     }
     if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
-      this.sprinting = false;
+      this.shiftKeys.delete(event.code);
       return;
     }
     if (setMoveKey(this.input, event.code, false) && this.locked) {

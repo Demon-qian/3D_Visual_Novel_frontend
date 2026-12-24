@@ -1,10 +1,10 @@
 import { StrictMode } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { RoamingPanel } from '../components/RoamingPanel';
 import { PreviewRoamingStage } from '../components/PreviewRoamingStage';
 import type { PlaythroughState } from '../api/playthrough';
-import type { RendererLike } from '../three/roaming-controller';
+import { RoamingController, type RendererLike } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
 import { makeLayout } from './layout-fixture';
 
@@ -306,5 +306,187 @@ describe('RoamingPanel full-viewport stage layout', () => {
     fireEvent.click(screen.getByRole('button', { name: '图鉴' }));
     expect(screen.getByRole('complementary', { name: '右上菜单' })).toBeTruthy();
     expect(await screen.findByText(/碎片图鉴/)).toBeTruthy();
+  });
+});
+
+describe('RoamingPanel pointer lock and map overlay', () => {
+  function attachCanvas(): HTMLCanvasElement {
+    const host = screen.getByTestId('roaming-canvas');
+    const canvas = host.querySelector('canvas');
+    if (!canvas) {
+      throw new Error('roaming canvas not mounted');
+    }
+    return canvas;
+  }
+
+  function lock(canvas: HTMLCanvasElement): void {
+    Object.defineProperty(document, 'pointerLockElement', {
+      value: canvas,
+      configurable: true,
+    });
+    act(() => {
+      document.dispatchEvent(new Event('pointerlockchange'));
+    });
+  }
+
+  function unlock(): void {
+    Object.defineProperty(document, 'pointerLockElement', {
+      value: null,
+      configurable: true,
+    });
+    act(() => {
+      document.dispatchEvent(new Event('pointerlockchange'));
+    });
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'pointerLockElement');
+    Reflect.deleteProperty(document, 'exitPointerLock');
+    Reflect.deleteProperty(document, 'hidden');
+  });
+
+  it('releases pointer lock and pauses movement when M opens the map while locked', () => {
+    const exitPointerLock = vi.fn(() => {
+      unlock();
+    });
+    Object.defineProperty(document, 'exitPointerLock', {
+      value: exitPointerLock,
+      configurable: true,
+    });
+    const releaseSpy = vi.spyOn(RoamingController.prototype, 'releasePointerLock');
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+    const canvas = attachCanvas();
+    lock(canvas);
+    expect(screen.queryByText('点击画面锁定视角后开始漫游')).toBeNull();
+
+    fireEvent.keyDown(window, { code: 'KeyM' });
+
+    expect(screen.getByRole('dialog', { name: '全屏地图' })).toBeTruthy();
+    expect(releaseSpy).toHaveBeenCalledTimes(1);
+    expect(exitPointerLock).toHaveBeenCalledTimes(1);
+    // 释放指针锁定后显示未锁定提示，关闭按钮可点击并关闭地图
+    expect(screen.getByText('点击画面锁定视角后开始漫游')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '关闭地图' }));
+    expect(screen.queryByRole('dialog', { name: '全屏地图' })).toBeNull();
+  });
+
+  it('pauses E interaction and movement while the map is open, then resumes after closing', () => {
+    const frames: Array<(time: number) => void> = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    const runFrame = (time: number): void => {
+      const callback = frames.pop();
+      act(() => {
+        callback?.(time);
+      });
+    };
+    const interactTrigger = vi.spyOn(useGameStore.getState(), 'interactTrigger');
+    interactTrigger.mockResolvedValue(undefined);
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+    const canvas = attachCanvas();
+    lock(canvas);
+    runFrame(1000);
+    runFrame(1100);
+
+    fireEvent.keyDown(window, { code: 'KeyE' });
+    expect(interactTrigger).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(window, { code: 'KeyM' });
+    expect(screen.getByRole('dialog', { name: '全屏地图' })).toBeTruthy();
+    // 即使锁定仍存在（例如浏览器未立刻释放），地图打开时 E 也不应触发交互
+    lock(canvas);
+    runFrame(1200);
+    fireEvent.keyDown(window, { code: 'KeyE' });
+    expect(interactTrigger).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭地图' }));
+    expect(screen.queryByRole('dialog', { name: '全屏地图' })).toBeNull();
+    runFrame(1300);
+    fireEvent.keyDown(window, { code: 'KeyE' });
+    expect(interactTrigger).toHaveBeenCalledTimes(2);
+    interactTrigger.mockRestore();
+  });
+
+  it('throttles HUD player updates while moving continuously and pauses them while the map is open', () => {
+    const frames: Array<(time: number) => void> = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    let now = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const runFrame = (time: number, at: number): void => {
+      now = at;
+      const callback = frames.pop();
+      act(() => {
+        callback?.(time);
+      });
+    };
+    const playerPoints = (): string =>
+      screen.getByTestId('minimap').querySelector('polygon')?.getAttribute('points') ?? '';
+
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+    const canvas = attachCanvas();
+    lock(canvas);
+
+    // 持续移动 30 帧（每帧 16ms，共 480ms）：HUD 更新按 100ms 时间门控，最多约 6 次变化
+    fireEvent.keyDown(window, { code: 'KeyW' });
+    runFrame(1000, 1000);
+    const seen = new Set<string>([playerPoints()]);
+    for (let index = 1; index <= 30; index += 1) {
+      runFrame(1000 + index * 16, 1000 + index * 16);
+      seen.add(playerPoints());
+    }
+    expect(seen.size).toBeLessThanOrEqual(7);
+    expect(seen.size).toBeGreaterThan(1);
+
+    // 打开地图后（暂停）继续按 W 帧推进：先让被节流的最后一次位置更新落地，再确认不再变化
+    fireEvent.keyDown(window, { code: 'KeyM' });
+    expect(screen.getByRole('dialog', { name: '全屏地图' })).toBeTruthy();
+    runFrame(1600, 1600);
+    const pausedPoints = playerPoints();
+    for (let index = 31; index <= 40; index += 1) {
+      runFrame(1000 + index * 16, 1000 + index * 16);
+    }
+    expect(playerPoints()).toBe(pausedPoints);
+
+    // 关闭地图后恢复移动
+    fireEvent.keyDown(window, { code: 'Escape' });
+    for (let index = 41; index <= 50; index += 1) {
+      runFrame(1000 + index * 16, 1000 + index * 16);
+    }
+    expect(playerPoints()).not.toBe(pausedPoints);
+  });
+
+  it('closes the map with M or Escape and does not re-lock the canvas while the map is open', () => {
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+    const canvas = attachCanvas();
+    const requestPointerLock = vi.fn(() => Promise.resolve());
+    canvas.requestPointerLock = requestPointerLock;
+
+    fireEvent.keyDown(window, { code: 'KeyM' });
+    expect(screen.getByRole('dialog', { name: '全屏地图' })).toBeTruthy();
+    // 地图打开（暂停）时点击画布不应重新锁定视角
+    canvas.dispatchEvent(new MouseEvent('click'));
+    expect(requestPointerLock).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { code: 'KeyM' });
+    expect(screen.queryByRole('dialog', { name: '全屏地图' })).toBeNull();
+    // 地图关闭后点击画布可以恢复锁定
+    canvas.dispatchEvent(new MouseEvent('click'));
+    expect(requestPointerLock).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(window, { code: 'KeyM' });
+    expect(screen.getByRole('dialog', { name: '全屏地图' })).toBeTruthy();
+    fireEvent.keyDown(window, { code: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '全屏地图' })).toBeNull();
   });
 });

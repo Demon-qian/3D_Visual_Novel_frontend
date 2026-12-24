@@ -63,12 +63,14 @@ describe('procedural scene', () => {
   it('renders building and collider meshes for every campus layout', () => {
     for (const layout of campusLayouts()) {
       const built = buildScene(layout);
-      // 两盏灯 + 地面 + 建筑 + 碰撞体 + 触发区（半透明盒 + 描边）
+      // 两盏灯 + 地面 + 建筑 + 碰撞体 + 触发区（半透明盒 + 描边）+ 门户（半透明盒 + 描边）
+      const portalCount = layout.portals?.length ?? 0;
       const expectedChildren =
         3 +
         layout.geometry.buildings.length +
         layout.geometry.colliders.length +
-        layout.triggerZones.length * 2;
+        layout.triggerZones.length * 2 +
+        portalCount * 2;
       expect(built.scene.children).toHaveLength(expectedChildren);
       const meshes = built.scene.children.filter(
         (child) => child instanceof THREE.Mesh,
@@ -77,7 +79,8 @@ describe('procedural scene', () => {
         1 +
           layout.geometry.buildings.length +
           layout.geometry.colliders.length +
-          layout.triggerZones.length,
+          layout.triggerZones.length +
+          portalCount,
       );
       built.dispose();
     }
@@ -139,37 +142,17 @@ describe('stage six scene markers', () => {
 
   it('renders portal markers for the real campus layout', () => {
     const campus = campusLayouts().find((layout) => layout.locationId === 'loc_campus');
-    // 测试夹具目前只有三个室内布局；这里用带门户的布局验证计数规则
-    const layout = makeLayout({
-      triggerZones: [
-        {
-          id: 'zone_test',
-          bounds: { minX: -1, minY: 0, minZ: -1, maxX: 1, maxY: 2, maxZ: 1 },
-          prompt: '查看公告栏',
-          entryNodeId: 'node_entry',
-          completedNodeId: 'node_done',
-        },
-      ],
-      portals: [
-        {
-          id: 'portal_a',
-          bounds: { minX: 2, minY: 0, minZ: 2, maxX: 3, maxY: 2, maxZ: 3 },
-          prompt: '进入图书馆',
-          targetLocationId: 'loc_library',
-        },
-        {
-          id: 'portal_b',
-          bounds: { minX: 4, minY: 0, minZ: 4, maxX: 5, maxY: 2, maxZ: 5 },
-          prompt: '进入旧教学楼',
-          targetLocationId: 'loc_old_building',
-        },
-      ],
-    });
+    expect(campus).toBeDefined();
+    const layout = campus!;
+    expect(layout.portals).toHaveLength(3);
     const built = buildScene(layout);
     expect(built.scene.children).toHaveLength(
-      3 + layout.geometry.buildings.length + layout.geometry.colliders.length + layout.triggerZones.length * 2 + layout.portals.length * 2,
+      3 +
+        layout.geometry.buildings.length +
+        layout.geometry.colliders.length +
+        layout.triggerZones.length * 2 +
+        layout.portals.length * 2,
     );
-    expect(campus).toBeUndefined();
     built.dispose();
   });
 });

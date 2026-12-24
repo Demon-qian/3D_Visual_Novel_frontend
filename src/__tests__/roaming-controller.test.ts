@@ -160,6 +160,94 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('roaming controller stage six map pause', () => {
+  it('blocks movement, E interaction and canvas re-lock while paused (map open)', () => {
+    const { canvas, frames, controller, onInteract, setPaused } = createHarness();
+    const requestPointerLock = vi.fn(() => Promise.resolve());
+    canvas.requestPointerLock = requestPointerLock;
+    setPointerLockElement(canvas);
+    frames.run(1000);
+    setPaused(true);
+
+    pressKey('keydown', 'KeyW');
+    frames.run(1100);
+    frames.run(1200);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(0, 6);
+
+    pressKey('keydown', 'KeyE');
+    expect(onInteract).not.toHaveBeenCalled();
+
+    // 全屏地图打开时（暂停）点击画布不应重新锁定视角
+    setPointerLockElement(null);
+    canvas.dispatchEvent(new MouseEvent('click'));
+    expect(requestPointerLock).not.toHaveBeenCalled();
+  });
+
+  it('releases pointer lock only when currently locked to the canvas', () => {
+    const { canvas, controller } = createHarness();
+    const exitPointerLock = vi.fn();
+    Object.defineProperty(document, 'exitPointerLock', {
+      value: exitPointerLock,
+      configurable: true,
+    });
+
+    controller.releasePointerLock();
+    expect(exitPointerLock).not.toHaveBeenCalled();
+
+    setPointerLockElement(canvas);
+    controller.releasePointerLock();
+    expect(exitPointerLock).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears residual sprint state when locking and ignores keys from form fields', () => {
+    const { canvas, frames, controller } = createHarness();
+    // 未锁定时按 Shift 不应残留：锁定后清空输入，走动仍为普通速度
+    pressKey('keydown', 'ShiftLeft');
+    setPointerLockElement(canvas);
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.4, 5);
+
+    pressKey('keyup', 'KeyW');
+    frames.run(1200);
+    frames.run(1300);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.4, 5);
+
+    // 左右 Shift 各自记录：按住两侧再松开一侧时仍保持冲刺
+    pressKey('keydown', 'ShiftLeft');
+    pressKey('keydown', 'ShiftRight');
+    pressKey('keyup', 'ShiftLeft');
+    pressKey('keydown', 'KeyW');
+    const before = controller.getPlayerPosition().z;
+    frames.run(1400);
+    const after = controller.getPlayerPosition().z;
+    expect(before - after).toBeCloseTo(0.72, 5);
+    pressKey('keyup', 'KeyW');
+    pressKey('keyup', 'ShiftRight');
+  });
+
+  it('ignores movement and sprint keys dispatched from form fields', () => {
+    const { canvas, frames, controller } = createHarness();
+    setPointerLockElement(canvas);
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft', bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
+    frames.run(1000);
+    frames.run(1100);
+
+    expect(controller.getPlayerPosition().z).toBeCloseTo(0, 6);
+
+    // 正常窗口按键仍然生效
+    pressKey('keydown', 'KeyW');
+    frames.run(1200);
+    frames.run(1300);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.8, 5);
+  });
+});
+
 describe('roaming controller lifecycle', () => {
   it('renders once, keeps requesting frames and releases everything on dispose', () => {
     const { frames, renderer, controller } = createHarness();
@@ -538,6 +626,61 @@ describe('roaming controller preview interaction gate', () => {
     canvas.dispatchEvent(new MouseEvent('click'));
     expect(onInteract).not.toHaveBeenCalled();
     expect(onPortalInteract).not.toHaveBeenCalled();
+  });
+
+  it('never highlights markers or reports active zone/portal callbacks while previewing', () => {
+    const canvas = createCanvas();
+    const frames = createFrameDriver();
+    const onActiveZoneChange = vi.fn();
+    const onActivePortalChange = vi.fn();
+    const layout = makeLayout({
+      portals: [
+        {
+          id: 'portal_test_exit',
+          bounds: { minX: -1, minY: 0, minZ: -1, maxX: 1, maxY: 2, maxZ: 1 },
+          prompt: '离开测试地点',
+          targetLocationId: 'loc_campus',
+        },
+      ],
+    });
+    const controller = new RoamingController({
+      canvas,
+      layout,
+      handlers: {
+        isPaused: () => false,
+        isInteractable: () => false,
+        onActiveZoneChange,
+        onActivePortalChange,
+        onInteract: vi.fn(),
+        onPortalInteract: vi.fn(),
+      },
+      createRenderer: () => ({
+        setSize: vi.fn(),
+        setPixelRatio: vi.fn(),
+        render: vi.fn(),
+        dispose: vi.fn(),
+      }),
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+    controllers.push(controller);
+    const builtScene = (
+      controller as unknown as {
+        builtScene: { setHighlight: (target: unknown) => void };
+      }
+    ).builtScene;
+    const highlightSpy = vi.spyOn(builtScene, 'setHighlight');
+    setPointerLockElement(canvas);
+
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+    frames.run(1200);
+
+    // 即使玩家站在门户与触发区内，预览态也不亮高亮、不回调“可交互”
+    expect(onActiveZoneChange).not.toHaveBeenCalled();
+    expect(onActivePortalChange).not.toHaveBeenCalled();
+    expect(highlightSpy.mock.calls.every(([target]) => target === null)).toBe(true);
   });
 
   it('reports player position updates when onPlayerUpdate is provided', () => {

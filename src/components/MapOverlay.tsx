@@ -21,6 +21,7 @@ function PlanSvg({
   width = 520,
   height = 380,
   highlightLocation,
+  highlightPortalId,
 }: {
   layout: SceneLayout;
   player: { x: number; z: number; yaw: number } | null;
@@ -28,6 +29,8 @@ function PlanSvg({
   width?: number;
   height?: number;
   highlightLocation?: string;
+  /** 校园总览中高亮“当前所在室内对应的校园入口门户”。 */
+  highlightPortalId?: string;
 }) {
   const model = useMemo(() => buildMinimapModel(layout, 4), [layout]);
   const { extent } = model;
@@ -62,7 +65,13 @@ function PlanSvg({
       aria-label={`${highlightLocation ?? '当前'}平面图`}
     >
       {highlightLocation ? (
-        <text x={width - 12} y={20} textAnchor="end" fontSize="11" fill="#9c4a27">
+        <text
+          x={width - 12}
+          y={20}
+          textAnchor="end"
+          fontSize="11"
+          style={{ fill: 'var(--vn-color-accent-paper)' }}
+        >
           {highlightLocation}
         </text>
       ) : null}
@@ -78,8 +87,10 @@ function PlanSvg({
               y={y}
               width={w}
               height={h}
-              fill="rgba(38,33,26,0.16)"
-              stroke="rgba(38,33,26,0.45)"
+              style={{
+                fill: 'var(--vn-color-paper-line)',
+                stroke: 'var(--vn-color-paper-line-strong)',
+              }}
               strokeWidth="1"
             />
             <title>{buildingLabel(building.id)}</title>
@@ -89,7 +100,7 @@ function PlanSvg({
                 y={y + h / 2 + 3.5}
                 textAnchor="middle"
                 fontSize="9"
-                fill="#26211a"
+                style={{ fill: 'var(--vn-color-paper-ink)' }}
                 pointerEvents="none"
               >
                 {buildingLabel(building.id)}
@@ -111,8 +122,10 @@ function PlanSvg({
               y={y}
               width={w}
               height={h}
-              fill={done ? 'rgba(194,101,60,0.14)' : 'none'}
-              stroke={done ? '#9c4a27' : '#22a6b3'}
+              style={{
+                fill: done ? 'var(--vn-color-accent-soft)' : 'none',
+                stroke: done ? 'var(--vn-color-accent-paper)' : 'var(--vn-color-zone)',
+              }}
               strokeWidth="1"
               strokeDasharray="3 2"
             />
@@ -123,23 +136,62 @@ function PlanSvg({
       {model.portals.map((portal) => {
         const cx = px((portal.bounds.minX + portal.bounds.maxX) / 2);
         const cy = py((portal.bounds.minZ + portal.bounds.maxZ) / 2);
+        const highlighted = portal.id === highlightPortalId;
         return (
-          <g key={portal.id}>
-            <circle cx={cx} cy={cy} r="4.5" fill="#c2653c" />
-            <text x={cx + 8} y={cy + 3.5} fontSize="9" fill="#26211a">
+          <g
+            key={portal.id}
+            data-portal-id={portal.id}
+            data-highlighted={highlighted ? 'true' : 'false'}
+          >
+            {highlighted ? (
+              <circle
+                cx={cx}
+                cy={cy}
+                r="9"
+                fill="none"
+                strokeWidth="1.5"
+                strokeDasharray="3 2"
+                style={{ stroke: 'var(--vn-color-accent-paper)' }}
+              />
+            ) : null}
+            <circle
+              cx={cx}
+              cy={cy}
+              r={highlighted ? '6' : '4.5'}
+              style={{ fill: 'var(--vn-color-accent)' }}
+            />
+            <text
+              x={cx + 8}
+              y={cy + 3.5}
+              fontSize="9"
+              fontWeight={highlighted ? 700 : 400}
+              style={{ fill: 'var(--vn-color-paper-ink)' }}
+            >
               {portal.prompt}
+              {highlighted ? '（当前所在）' : ''}
             </text>
             <title>{`${portal.prompt} → ${portal.targetLocationId}`}</title>
           </g>
         );
       })}
-      <polygon points={arrowPoints} fill="#26211a" />
+      <polygon points={arrowPoints} style={{ fill: 'var(--vn-color-paper-ink)' }} />
       {player ? (
-        <text x={pxPlayer} y={pyPlayer - 10} textAnchor="middle" fontSize="9" fill="#26211a">
+        <text
+          x={pxPlayer}
+          y={pyPlayer - 10}
+          textAnchor="middle"
+          fontSize="9"
+          style={{ fill: 'var(--vn-color-paper-ink)' }}
+        >
           你在这里
         </text>
       ) : null}
-      <text x={12} y={height - 10} fontSize="9" fill="#5b5243">
+      <text
+        x={12}
+        y={height - 10}
+        fontSize="9"
+        style={{ fill: 'var(--vn-color-paper-ink-soft)' }}
+      >
         N ↑ · 只做标记与指路，不做点击传送/寻路
       </text>
     </svg>
@@ -177,6 +229,11 @@ export function MapOverlay({
       .filter((zone) => zone.completed)
       .map((zone) => zone.id),
   );
+  // 室内时在校园总览上标出“当前地点对应的校园入口门户”
+  const currentEntryPortalId =
+    layout.locationId === 'loc_campus'
+      ? undefined
+      : campusLayout?.portals?.find((portal) => portal.targetLocationId === locationId)?.id;
 
   return (
     <div
@@ -244,7 +301,8 @@ export function MapOverlay({
                     completedZoneIds={campusCompletedZones}
                     width={520}
                     height={300}
-                    highlightLocation="当前位置：校园"
+                    highlightLocation={`当前位置：${locationName}`}
+                    highlightPortalId={currentEntryPortalId}
                   />
                 </div>
               </div>

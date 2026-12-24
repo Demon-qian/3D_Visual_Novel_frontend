@@ -35,9 +35,10 @@ describe('layout helpers', () => {
     ]);
   });
 
-  it('collects non-empty solids from all three campus layouts', () => {
+  it('collects non-empty solids from all campus layouts', () => {
     const layouts = campusLayouts();
     expect(layouts.map((layout) => layout.locationId)).toEqual([
+      'loc_campus',
       'loc_library',
       'loc_old_building',
       'loc_rooftop',

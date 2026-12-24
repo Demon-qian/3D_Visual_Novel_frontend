@@ -40,8 +40,9 @@ export function Minimap({ layout, player, size = 120 }: MinimapProps) {
           cx={size / 2}
           cy={size / 2}
           r={size / 2 - 1}
-          fill="rgba(10,11,13,0.5)"
-          stroke="rgba(241,233,216,0.24)"
+          fill="var(--vn-color-ink-950)"
+          fillOpacity="0.5"
+          stroke="var(--vn-color-line-strong)"
         />
         {model.buildings.map((building) => {
           const rect = projectBounds(extent, building.bounds, size);
@@ -52,7 +53,8 @@ export function Minimap({ layout, player, size = 120 }: MinimapProps) {
               y={rect.y}
               width={rect.width}
               height={rect.height}
-              fill="rgba(241,233,216,0.16)"
+              fill="var(--vn-color-text-strong)"
+              fillOpacity="0.16"
             />
           );
         })}
@@ -66,7 +68,8 @@ export function Minimap({ layout, player, size = 120 }: MinimapProps) {
               width={rect.width}
               height={rect.height}
               fill="none"
-              stroke="rgba(34,211,238,0.7)"
+              stroke="var(--vn-color-zone)"
+              strokeOpacity="0.7"
               strokeWidth="1"
               strokeDasharray="2 2"
             />
@@ -74,15 +77,23 @@ export function Minimap({ layout, player, size = 120 }: MinimapProps) {
         })}
         {model.portals.map((portal) => {
           const point = projectToMinimap(extent, (portal.bounds.minX + portal.bounds.maxX) / 2, (portal.bounds.minZ + portal.bounds.maxZ) / 2, size);
-          return <circle key={portal.id} cx={point.x} cy={point.y} r="2.2" fill="#c2653c" />;
+          return (
+            <circle
+              key={portal.id}
+              cx={point.x}
+              cy={point.y}
+              r="2.2"
+              fill="var(--vn-color-accent)"
+            />
+          );
         })}
-        <polygon points={playerPoints} fill="#f1e9d8" />
+        <polygon points={playerPoints} fill="var(--vn-color-text-strong)" />
         <text
           x={size / 2}
           y={13}
           textAnchor="middle"
           fontSize="8"
-          fill="#8f8878"
+          fill="var(--vn-color-text-muted)"
           fontFamily="Didot, serif"
         >
           N

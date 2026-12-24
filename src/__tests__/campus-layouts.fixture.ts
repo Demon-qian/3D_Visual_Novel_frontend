@@ -259,6 +259,76 @@ export function rooftopLayout(): SceneLayout {
   };
 }
 
+/**
+ * 校园总览布局（与后端 content/story/scene-layouts.json 的 layout_campus_v1 对齐）：
+ * 4 建筑 + 1 信息触发区 + 3 入口门户。
+ */
+export function campusLayout(): SceneLayout {
+  const geometry = [
+    {
+      id: 'bld_campus_library',
+      bounds: { minX: -18, minY: 0, minZ: 10, maxX: -8, maxY: 5, maxZ: 18 },
+    },
+    {
+      id: 'bld_campus_old_building',
+      bounds: { minX: 8, minY: 0, minZ: 10, maxX: 18, maxY: 5, maxZ: 18 },
+    },
+    {
+      id: 'bld_campus_rooftop_wing',
+      bounds: { minX: -4, minY: 0, minZ: 22, maxX: 4, maxY: 6, maxZ: 28 },
+    },
+    {
+      id: 'bld_campus_notice_board',
+      bounds: { minX: 4, minY: 0, minZ: 3.6, maxX: 8, maxY: 2.5, maxZ: 4 },
+    },
+  ];
+  return {
+    id: 'layout_campus_v1',
+    locationId: 'loc_campus',
+    layoutVersion: 1,
+    schemaVersion: 1,
+    compatibleFromVersion: 1,
+    spawn: { x: 0, y: 0, z: 0, yaw: Math.PI },
+    geometry: {
+      buildings: geometry.map((item) => ({ ...item, type: 'box' as const })),
+      colliders: geometry.map((item) => ({
+        ...item,
+        id: item.id.replace(/^bld_/, 'col_'),
+        type: 'box' as const,
+      })),
+    },
+    triggerZones: [
+      {
+        id: 'zone_campus_notice',
+        bounds: { minX: 3, minY: 0, minZ: 4, maxX: 9, maxY: 2, maxZ: 7 },
+        prompt: '查看校园公告栏',
+        entryNodeId: 'node_campus_notice_01',
+        completedNodeId: 'node_campus_notice_done',
+      },
+    ],
+    portals: [
+      {
+        id: 'portal_campus_library',
+        bounds: { minX: -15, minY: 0, minZ: 8.4, maxX: -11, maxY: 2.2, maxZ: 10 },
+        prompt: '进入图书馆',
+        targetLocationId: 'loc_library',
+      },
+      {
+        id: 'portal_campus_old_building',
+        bounds: { minX: 11, minY: 0, minZ: 8.4, maxX: 15, maxY: 2.2, maxZ: 10 },
+        prompt: '进入旧教学楼',
+        targetLocationId: 'loc_old_building',
+      },
+      {
+        id: 'portal_campus_rooftop',
+        bounds: { minX: -2, minY: 0, minZ: 20.4, maxX: 2, maxY: 2.2, maxZ: 22 },
+        prompt: '前往天台',
+        targetLocationId: 'loc_rooftop',
+      },
+    ],
+  };
+}
+
 export function campusLayouts(): SceneLayout[] {
-  return [libraryLayout(), oldBuildingLayout(), rooftopLayout()];
+  return [campusLayout(), libraryLayout(), oldBuildingLayout(), rooftopLayout()];
 }

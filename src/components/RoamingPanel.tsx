@@ -48,8 +48,8 @@ export function RoamingStage({
   showHud = true,
 }: RoamingStageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef<RoamingController | null>(null);
   const layoutRef = useRef(layout);
-  const liveRef = useRef({ busy, preview, onInteract, onActivePortalChange, onPortalInteract });
   const [activeZone, setActiveZone] = useState<TriggerZone | null>(null);
   const [activePortal, setActivePortal] = useState<Portal | null>(null);
   const [locked, setLocked] = useState(false);
@@ -70,10 +70,37 @@ export function RoamingStage({
   const progressStatus = useGameStore((state) => state.progressStatus);
   const session = useGameStore((state) => state.session);
   const loadProgress = useGameStore((state) => state.loadProgress);
+  const liveRef = useRef({
+    busy,
+    preview,
+    mapOpen,
+    onInteract,
+    onActivePortalChange,
+    onPortalInteract,
+  });
+  const mapOpenRef = useRef(mapOpen);
+
+  /** 统一的地图开合入口：同步 ref/暂停标记，打开时释放指针锁定（M 键/快捷按钮/关闭按钮共用）。 */
+  const applyMapOpen = useCallback((next: boolean) => {
+    mapOpenRef.current = next;
+    liveRef.current = { ...liveRef.current, mapOpen: next };
+    if (next) {
+      // Pointer Lock 下鼠标无法点击遮罩/关闭按钮，打开地图前先释放指针锁定。
+      controllerRef.current?.releasePointerLock();
+    }
+    setMapOpen(next);
+  }, []);
 
   useEffect(() => {
     layoutRef.current = layout;
-    liveRef.current = { busy, preview, onInteract, onActivePortalChange, onPortalInteract };
+    liveRef.current = {
+      busy,
+      preview,
+      mapOpen,
+      onInteract,
+      onActivePortalChange,
+      onPortalInteract,
+    };
   });
 
   useEffect(() => {
@@ -87,17 +114,17 @@ export function RoamingStage({
         if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
           return;
         }
-        setMapOpen((value) => !value);
+        applyMapOpen(!mapOpenRef.current);
         return;
       }
       if (event.code === 'Escape') {
         setMenuOpen(false);
-        setMapOpen(false);
+        applyMapOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showHud]);
+  }, [showHud, applyMapOpen]);
 
   useEffect(() => {
     if (
@@ -154,7 +181,7 @@ export function RoamingStage({
         canvas,
         layout: currentLayout,
         handlers: {
-          isPaused: () => liveRef.current.busy,
+          isPaused: () => liveRef.current.busy || liveRef.current.mapOpen,
           isInteractable: () => !liveRef.current.preview,
           onActiveZoneChange: (zone) => {
             if (!disposed) {
@@ -183,14 +210,18 @@ export function RoamingStage({
             }
             const now = Date.now();
             const previous = lastPlayerUpdateRef.current;
-            if (
-              previous &&
-              now - previous.at < PLAYER_UPDATE_INTERVAL_MS &&
-              Math.abs(state.x - previous.x) < PLAYER_UPDATE_DISTANCE &&
-              Math.abs(state.z - previous.z) < PLAYER_UPDATE_DISTANCE &&
-              Math.abs(state.yaw - previous.yaw) < PLAYER_UPDATE_YAW
-            ) {
-              return;
+            if (previous) {
+              if (now - previous.at < PLAYER_UPDATE_INTERVAL_MS) {
+                // 时间门控为主：持续移动/冲刺时 HUD 刷新频率上限约 10Hz
+                return;
+              }
+              if (
+                Math.abs(state.x - previous.x) < PLAYER_UPDATE_DISTANCE &&
+                Math.abs(state.z - previous.z) < PLAYER_UPDATE_DISTANCE &&
+                Math.abs(state.yaw - previous.yaw) < PLAYER_UPDATE_YAW
+              ) {
+                return;
+              }
             }
             lastPlayerUpdateRef.current = {
               at: now,
@@ -212,12 +243,16 @@ export function RoamingStage({
         },
         ...(createRenderer ? { createRenderer } : {}),
       });
+      controllerRef.current = controller;
     } catch (error) {
       canvas.remove();
       reportError(error instanceof Error ? error.message : '漫游层初始化失败');
     }
     return () => {
       disposed = true;
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+      }
       controller?.dispose();
       canvas.remove();
     };
@@ -269,7 +304,7 @@ export function RoamingStage({
               aria-label="地图"
               title="地图（M）"
               aria-pressed={mapOpen}
-              onClick={() => setMapOpen((value) => !value)}
+              onClick={() => applyMapOpen(!mapOpenRef.current)}
               className="flex h-[40px] w-[40px] items-center justify-center rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.52)] text-[10px] tracking-[0.06em] text-[var(--vn-color-text)] shadow-[0_6px_20px_rgba(0,0,0,0.35)] backdrop-blur-md transition-colors hover:border-[var(--vn-color-line-strong)] hover:text-[var(--vn-color-text-strong)]"
             >
               地图
@@ -355,7 +390,7 @@ export function RoamingStage({
           player={player}
           progress={progress}
           campusLayout={campusLayout}
-          onClose={() => setMapOpen(false)}
+          onClose={() => applyMapOpen(false)}
         />
       ) : null}
       {sceneError ? (

@@ -97,6 +97,12 @@ describe('MapOverlay', () => {
           prompt: '进入图书馆',
           targetLocationId: 'loc_library',
         },
+        {
+          id: 'portal_campus_old_building',
+          bounds: { minX: 11, minY: 0, minZ: 8.4, maxX: 15, maxY: 2.2, maxZ: 10 },
+          prompt: '进入旧教学楼',
+          targetLocationId: 'loc_old_building',
+        },
       ],
     });
     const onClose = vi.fn();
@@ -123,6 +129,17 @@ describe('MapOverlay', () => {
     const titles = Array.from(container.querySelectorAll('title')).map((node) => node.textContent);
     expect(titles).toContain('图书馆楼');
     expect(titles.some((text) => text?.includes('离开图书馆'))).toBe(true);
+
+    // 室内地图：校园总览的指路信息与当前地点一致，并高亮当前地点对应的校园入口门户
+    expect(screen.getByText('当前位置：图书馆')).toBeTruthy();
+    const libraryEntry = container.querySelector(
+      '[data-portal-id="portal_campus_library"]',
+    );
+    expect(libraryEntry?.getAttribute('data-highlighted')).toBe('true');
+    const oldBuildingEntry = container.querySelector(
+      '[data-portal-id="portal_campus_old_building"]',
+    );
+    expect(oldBuildingEntry?.getAttribute('data-highlighted')).toBe('false');
 
     fireEvent.click(screen.getByRole('button', { name: '关闭地图' }));
     expect(onClose).toHaveBeenCalledTimes(1);
