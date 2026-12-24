@@ -62,6 +62,7 @@ export function RoamingStage({
     yaw: number;
   } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuGallery, setMenuGallery] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [campusLayout, setCampusLayout] = useState<SceneLayout | null>(null);
   const playthrough = useGameStore((state) => state.playthrough);
@@ -222,72 +223,102 @@ export function RoamingStage({
     };
   }, [layoutKey, createRenderer]);
 
-  const openMenu = useCallback(() => setMenuOpen(true), []);
+  const openMenu = useCallback((gallery = false) => {
+    setMenuGallery(gallery);
+    setMenuOpen(true);
+  }, []);
+
+  const locationId = preview ? 'loc_campus' : playthrough?.location.id ?? 'loc_campus';
+  const locationName = preview ? '校园' : playthrough?.location.name ?? '校园';
+  const locationSubtitle = preview
+    ? '预览模式 · 交互已禁用；开始新游戏后可探索'
+    : progress
+      ? `已探索 ${progress.locations.filter((item) => item.visited).length} / ${progress.locations.length}`
+      : '已探索 —';
 
   return (
     <div
       data-testid="roaming-stage"
-      className="relative mt-4 h-[420px] w-full overflow-hidden rounded border border-[var(--vn-color-line)] bg-[var(--vn-color-ink-950)]"
+      className="fixed inset-0 z-0 h-screen w-screen overflow-hidden bg-[var(--vn-color-ink-950)]"
     >
       <div ref={containerRef} data-testid="roaming-canvas" className="block h-full w-full" />
       {showHud ? (
         <>
-          <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-start gap-3">
+          <div className="pointer-events-none absolute left-4 top-4 z-10 flex items-start gap-3">
             <Minimap layout={layout} player={player} />
-            <div className="pt-3 text-shadow-[0_1px_8px_rgba(0,0,0,0.7)]">
-              <strong className="block font-[var(--vn-font-serif)] text-[17px] font-medium tracking-[0.12em] text-[var(--vn-color-text-strong)]">
-                {preview ? '校园' : playthrough?.location.name ?? '校园'}
+            <div className="max-w-[min(52vw,420px)] pt-2 text-shadow-[0_1px_8px_rgba(0,0,0,0.75)]">
+              <strong className="block font-[var(--vn-font-serif)] text-[18px] font-medium tracking-[0.12em] text-[var(--vn-color-text-strong)]">
+                {`${locationName} · ${locationId}`}
               </strong>
-              <span className="mt-0.5 block text-[10px] tracking-[0.18em] text-[var(--vn-color-text-muted)]">
-                {preview
-                  ? '预览模式 · 开始新游戏后可探索'
-                  : progress
-                    ? `${playthrough?.location.id ?? 'loc_campus'} · 已探索 ${progress.locations.filter((item) => item.visited).length} / ${progress.locations.length}`
-                    : (playthrough?.location.id ?? 'loc_campus')}
+              <span className="mt-0.5 block text-[10px] tracking-[0.16em] text-[var(--vn-color-text)] opacity-80">
+                {locationSubtitle}
               </span>
             </div>
           </div>
           <button
             type="button"
             aria-label="菜单"
-            onClick={openMenu}
-            className="absolute right-3 top-3 z-10 flex h-[34px] w-[34px] items-center justify-center rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.42)] text-[13px] text-[var(--vn-color-text)] backdrop-blur-md"
+            onClick={() => openMenu(false)}
+            className="absolute right-4 top-4 z-10 flex h-[38px] w-[38px] items-center justify-center rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.52)] text-[15px] text-[var(--vn-color-text-strong)] shadow-[0_6px_20px_rgba(0,0,0,0.35)] backdrop-blur-md transition-colors hover:border-[var(--vn-color-accent-strong)] hover:text-[var(--vn-color-text-strong)]"
           >
             ≡
           </button>
+          <div className="absolute right-4 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-2">
+            <button
+              type="button"
+              aria-label="地图"
+              title="地图（M）"
+              aria-pressed={mapOpen}
+              onClick={() => setMapOpen((value) => !value)}
+              className="flex h-[40px] w-[40px] items-center justify-center rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.52)] text-[10px] tracking-[0.06em] text-[var(--vn-color-text)] shadow-[0_6px_20px_rgba(0,0,0,0.35)] backdrop-blur-md transition-colors hover:border-[var(--vn-color-line-strong)] hover:text-[var(--vn-color-text-strong)]"
+            >
+              地图
+            </button>
+            <button
+              type="button"
+              aria-label="图鉴"
+              title="图鉴"
+              onClick={() => openMenu(true)}
+              className="flex h-[40px] w-[40px] items-center justify-center rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.52)] text-[10px] tracking-[0.06em] text-[var(--vn-color-text)] shadow-[0_6px_20px_rgba(0,0,0,0.35)] backdrop-blur-md transition-colors hover:border-[var(--vn-color-line-strong)] hover:text-[var(--vn-color-text-strong)]"
+            >
+              图鉴
+            </button>
+          </div>
           <HudMenu
+            key={menuGallery ? 'menu-gallery' : 'menu-main'}
             open={menuOpen}
             onOpenChange={setMenuOpen}
             preview={preview}
-            currentLocationId={preview ? 'loc_campus' : playthrough?.location.id ?? 'loc_campus'}
-            currentLocationName={preview ? '校园' : playthrough?.location.name ?? '校园'}
+            defaultGalleryOpen={menuGallery}
+            currentLocationId={locationId}
+            currentLocationName={locationName}
             onSelectLocation={
               preview
                 ? undefined
-                : (locationId) => {
-                    void useGameStore.getState().enterLocation(locationId);
+                : (selectedLocationId) => {
+                    void useGameStore.getState().enterLocation(selectedLocationId);
                   }
             }
           />
         </>
       ) : (
-        <p className="pointer-events-none absolute left-3 top-3 text-xs text-[var(--vn-color-text)]">
+        <p className="pointer-events-none absolute left-4 top-4 text-xs text-[var(--vn-color-text)]">
           WASD 移动 · 鼠标转向 · E 交互
         </p>
       )}
       {preview && !sceneError ? (
-        <p className="pointer-events-none absolute bottom-12 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
+        <p className="pointer-events-none absolute bottom-14 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
           预览模式 · 交互已禁用
         </p>
       ) : !busy && locked && activePortal ? (
-        <p className="pointer-events-none absolute bottom-12 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md">
+        <p className="pointer-events-none absolute bottom-14 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md">
           <kbd className="mr-1.5 rounded-[2px] border border-[rgba(194,101,60,0.6)] px-1.5 py-0.5 font-[var(--vn-font-display)] text-[11px] text-[var(--vn-color-accent-strong)]">
             E
           </kbd>
           {activePortal.prompt}
         </p>
       ) : !busy && locked && activeZone ? (
-        <p className="pointer-events-none absolute bottom-12 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md">
+        <p className="pointer-events-none absolute bottom-14 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.62)] px-4 py-1.5 text-xs tracking-[0.08em] text-[var(--vn-color-text)] backdrop-blur-md">
           <kbd className="mr-1.5 rounded-[2px] border border-[rgba(194,101,60,0.6)] px-1.5 py-0.5 font-[var(--vn-font-display)] text-[11px] text-[var(--vn-color-accent-strong)]">
             E
           </kbd>
@@ -296,23 +327,25 @@ export function RoamingStage({
       ) : null}
       {showHud ? (
         <>
-          <p className="pointer-events-none absolute bottom-4 left-3 z-10 text-[10px] tracking-[0.12em] text-[var(--vn-color-text-muted)] text-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
+          <p className="pointer-events-none absolute bottom-4 left-4 z-10 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.48)] px-3 py-1.5 text-[10px] tracking-[0.12em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
             <b className="font-medium text-[var(--vn-color-text)]">WASD</b> 移动 ·{' '}
             <b className="font-medium text-[var(--vn-color-text)]">Shift</b> 奔跑 ·{' '}
             <b className="font-medium text-[var(--vn-color-text)]">E</b> 交互 ·{' '}
             <b className="font-medium text-[var(--vn-color-text)]">M</b> 地图 ·{' '}
             <b className="font-medium text-[var(--vn-color-text)]">V</b> 视角（预留）
           </p>
-          <span className="pointer-events-none absolute bottom-4 right-3 z-10 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.45)] px-3 py-1.5 text-[11px] tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
+          <span className="pointer-events-none absolute bottom-4 right-4 z-10 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.48)] px-3 py-1.5 text-[11px] tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
             图鉴{' '}
             {progress ? `${progress.collectedFragmentCount} / ${progress.totalFragmentCount}` : '—'}
           </span>
         </>
       ) : null}
       {!locked && !sceneError ? (
-        <p className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-[rgba(10,11,13,0.7)] text-xs text-[var(--vn-color-text)]">
-          点击画面锁定视角后开始漫游
-        </p>
+        <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center">
+          <p className="rounded-full border border-[var(--vn-color-line-strong)] bg-[rgba(10,11,13,0.6)] px-5 py-2 text-xs tracking-[0.08em] text-[var(--vn-color-text)] shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md">
+            点击画面锁定视角后开始漫游
+          </p>
+        </div>
       ) : null}
       {mapOpen && showHud ? (
         <MapOverlay
@@ -354,15 +387,12 @@ export function RoamingPanel({ createRenderer }: RoamingPanelProps) {
   const layoutError = checkLayoutSupport(layout);
 
   return (
-    <section aria-label="漫游" className="mt-6 rounded-lg border border-[var(--vn-color-line)] p-4">
-      <p className="text-sm font-semibold text-[var(--vn-color-text-strong)]">
-        {playthrough.location.name} · {playthrough.location.id}
-      </p>
-      <p className="mt-2 text-xs text-[var(--vn-color-text-muted)]">
-        布局版本 {layout.layoutVersion} · version {playthrough.version}
-      </p>
+    <section aria-label="漫游" className="fixed inset-0 h-screen w-screen overflow-hidden">
       {layoutError ? (
-        <p role="alert" className="mt-4 text-xs text-rose-300">
+        <p
+          role="alert"
+          className="absolute inset-x-4 top-4 z-20 rounded bg-[rgba(60,20,18,0.85)] px-3 py-2 text-xs text-[#f3c9c4]"
+        >
           {layoutError}
         </p>
       ) : (

@@ -182,7 +182,7 @@ export function MapOverlay({
     <div
       role="dialog"
       aria-label="全屏地图"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(6,8,10,0.78)] p-4 backdrop-blur-sm sm:p-8"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(6,8,10,0.78)] p-4 backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           onClose();

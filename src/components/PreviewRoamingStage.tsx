@@ -26,15 +26,16 @@ export function PreviewRoamingStage({
   const layoutKey = `preview:${layout.id}:${layout.layoutVersion}:${layout.schemaVersion}:${layoutFingerprint(layout)}`;
   const layoutError = checkLayoutSupport(layout);
   return (
-    <section aria-label="校园预览" className="mt-6 rounded-lg border border-[var(--vn-color-line)] p-4">
-      <p className="text-sm font-semibold text-[var(--vn-color-text-strong)]">
-        {locationName} · {locationId}
-      </p>
-      <p className="mt-2 text-xs text-[var(--vn-color-accent-strong)]">
-        预览模式 · 交互已禁用；开始新游戏后可探索
-      </p>
+    <section
+      aria-label={`${locationName}预览`}
+      data-location-id={locationId}
+      className="fixed inset-0 h-screen w-screen overflow-hidden"
+    >
       {layoutError ? (
-        <p role="alert" className="mt-4 text-xs text-[var(--vn-color-danger)]">
+        <p
+          role="alert"
+          className="absolute inset-x-4 top-4 z-20 rounded bg-[rgba(60,20,18,0.85)] px-3 py-2 text-xs text-[#f3c9c4]"
+        >
           {layoutError}
         </p>
       ) : (

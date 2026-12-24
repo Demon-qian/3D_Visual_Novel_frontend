@@ -239,3 +239,72 @@ describe('RoamingPanel stage six map and sprint hints', () => {
     expect(screen.getByText(/M\b/)).toBeTruthy();
   });
 });
+
+describe('RoamingPanel full-viewport stage layout', () => {
+  it('fits the canvas and renderer to the full-viewport stage', () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1);
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    Object.defineProperty(HTMLCanvasElement.prototype, 'clientWidth', {
+      configurable: true,
+      get: () => 1440,
+    });
+    Object.defineProperty(HTMLCanvasElement.prototype, 'clientHeight', {
+      configurable: true,
+      get: () => 900,
+    });
+    setRoamingState();
+    const renderers: ReturnType<typeof createFakeRenderer>[] = [];
+    const createRenderer = vi.fn(() => {
+      const renderer = createFakeRenderer();
+      renderers.push(renderer);
+      return renderer;
+    });
+
+    render(<RoamingPanel createRenderer={createRenderer} />);
+
+    const stage = screen.getByTestId('roaming-stage');
+    expect(stage.className).toContain('fixed');
+    expect(stage.className).toContain('inset-0');
+    expect(stage.className).toContain('h-screen');
+    expect(stage.className).toContain('w-screen');
+    expect(stage.className).not.toContain('rounded');
+    expect(stage.className).not.toContain('h-[420px]');
+    expect(screen.getByTestId('roaming-canvas').className).toContain('h-full');
+    expect(screen.getByTestId('roaming-canvas').className).toContain('w-full');
+    // 渲染器尺寸随画布（视口）同步，而不是固定 420px 小舞台
+    expect(renderers[0]?.setSize).toHaveBeenCalledWith(1440, 900, false);
+    // 原卡片标题块（布局版本/version）不再占用独立布局空间
+    expect(screen.queryByText(/布局版本/)).toBeNull();
+    expect(screen.queryByText(/version 1/)).toBeNull();
+  });
+
+  it('renders preview stage full-viewport as well', () => {
+    render(
+      <PreviewRoamingStage
+        layout={makeLayout()}
+        locationId="loc_campus"
+        locationName="校园"
+        createRenderer={createFakeRenderer}
+      />,
+    );
+    const stage = screen.getByTestId('roaming-stage');
+    expect(stage.className).toContain('fixed');
+    expect(stage.className).toContain('h-screen');
+    expect(stage.className).toContain('w-screen');
+    expect(screen.queryByText(/布局版本/)).toBeNull();
+  });
+
+  it('opens the map overlay and the gallery panel from the right-side HUD shortcuts', async () => {
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '地图' }));
+    expect(screen.getByRole('dialog', { name: '全屏地图' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '关闭地图' }));
+    expect(screen.queryByRole('dialog', { name: '全屏地图' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '图鉴' }));
+    expect(screen.getByRole('complementary', { name: '右上菜单' })).toBeTruthy();
+    expect(await screen.findByText(/碎片图鉴/)).toBeTruthy();
+  });
+});

@@ -11,6 +11,8 @@ export interface HudMenuProps {
   currentLocationId: string;
   currentLocationName: string;
   onSelectLocation?: (locationId: string) => void;
+  /** 从 HUD 图鉴快捷按钮打开菜单时，直接展开图鉴折叠区。 */
+  defaultGalleryOpen?: boolean;
 }
 
 /**
@@ -24,6 +26,7 @@ export function HudMenu({
   currentLocationId,
   currentLocationName,
   onSelectLocation,
+  defaultGalleryOpen = false,
 }: HudMenuProps) {
   const session = useGameStore((state) => state.session);
   const loading = useGameStore((state) => state.loading);
@@ -37,7 +40,7 @@ export function HudMenu({
   const logout = useGameStore((state) => state.logout);
   const busy = loading || pendingChoice !== null;
   const [locations, setLocations] = useState<LocationSummary[] | null>(null);
-  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(defaultGalleryOpen);
 
   useEffect(() => {
     if (!open) {
@@ -73,7 +76,7 @@ export function HudMenu({
   return (
     <aside
       aria-label="右上菜单"
-      className="absolute right-4 top-4 z-20 flex max-h-[calc(100%-2rem)] w-[min(340px,calc(100%-2rem))] flex-col overflow-auto border border-[var(--vn-color-paper-line)] bg-[var(--vn-color-paper-100)] p-6 text-[var(--vn-color-paper-ink)] shadow-[0_18px_50px_rgba(0,0,0,0.45)]"
+      className="absolute right-16 top-16 z-20 flex max-h-[calc(100%-5rem)] w-[min(340px,calc(100%-5rem))] flex-col overflow-auto border border-[var(--vn-color-paper-line)] bg-[var(--vn-color-paper-100)] p-6 text-[var(--vn-color-paper-ink)] shadow-[0_18px_50px_rgba(0,0,0,0.45)]"
       style={{
         clipPath: 'polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%)',
         backgroundImage:

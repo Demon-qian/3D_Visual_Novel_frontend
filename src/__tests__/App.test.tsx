@@ -211,6 +211,12 @@ describe('App stage six preview', () => {
     expect(await screen.findByText(/预览模式 · 交互已禁用；开始新游戏后可探索/)).toBeTruthy();
     expect(fetchLocationLayout).toHaveBeenCalledWith('loc_campus', expect.any(AbortSignal));
     expect(screen.getByText(/校园 · loc_campus/)).toBeTruthy();
+    // 预览舞台全视口铺满，不再被居中容器包裹
+    const main = screen.getByRole('main', { name: '游戏主界面' });
+    expect(main.className).toContain('h-screen');
+    expect(main.className).toContain('w-screen');
+    expect(screen.getByTestId('roaming-stage').className).toContain('fixed');
+    expect(main.className).not.toContain('max-w');
   });
 
   it('shows a readable preview load failure with a retry action', async () => {
