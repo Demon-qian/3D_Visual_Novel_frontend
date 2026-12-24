@@ -1,7 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
 import { fetchLocations, type LocationSummary } from '../api/locations';
-import { useState } from 'react';
 import { FragmentGallery, LocationProgress } from './ProgressGallery';
 
 export interface HudMenuProps {

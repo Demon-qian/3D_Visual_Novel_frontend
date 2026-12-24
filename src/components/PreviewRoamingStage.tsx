@@ -30,11 +30,11 @@ export function PreviewRoamingStage({
       <p className="text-sm font-semibold text-[var(--vn-color-text-strong)]">
         {locationName} · {locationId}
       </p>
-      <p className="mt-2 text-xs text-amber-300">
+      <p className="mt-2 text-xs text-[var(--vn-color-accent-strong)]">
         预览模式 · 交互已禁用；开始新游戏后可探索
       </p>
       {layoutError ? (
-        <p role="alert" className="mt-4 text-xs text-rose-300">
+        <p role="alert" className="mt-4 text-xs text-[var(--vn-color-danger)]">
           {layoutError}
         </p>
       ) : (

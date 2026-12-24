@@ -137,14 +137,19 @@ describe('App', () => {
     expect(screen.getByRole('form', { name: '登录' })).toBeTruthy();
   });
 
-  it('shows the authenticated user and current playthrough summary', async () => {
+  it('renders the authenticated view full-viewport without the old baseline shell', async () => {
     bootstrapMock.mockResolvedValue(authenticated);
+    const { container } = render(<App />);
 
-    render(<App />);
-
-    expect(await screen.findByText('会话恢复：已登录：demo_player')).toBeTruthy();
+    const main = await screen.findByRole('main', { name: '游戏主界面' });
+    expect(main.className).toContain('min-h-screen');
+    expect(container.innerHTML).not.toContain('PROJECT BASELINE');
+    expect(container.innerHTML).not.toContain('工程底座已就绪');
+    expect(container.innerHTML).not.toContain('max-w-5xl');
+    expect(container.innerHTML).not.toContain('bg-slate-900');
+    // 已登录应直接进入对话面板（当前存档停在 node_library_01）
     expect(
-      screen.getByText('当前进度：进行中 · loc_library · version 2 · 节点 node_library_01'),
+      screen.getByText('公告栏上贴着一张褪色的社团招新海报。'),
     ).toBeTruthy();
   });
 
@@ -227,5 +232,76 @@ describe('App stage six preview', () => {
     expect(await screen.findByText(/校园预览加载失败/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '重新加载预览' }));
     expect(fetchLocationLayout).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('App stage six ended save flow', () => {
+  it('shows the ending page first, then loads read-only preview after returning to lobby', async () => {
+    const ended: SessionBootstrapResult = {
+      session: {
+        authenticated: true,
+        user: { id: '1', username: 'demo_player', displayName: '演示玩家' },
+        csrfCookieName: 'vn_csrf',
+      },
+      currentPlaythrough: {
+        hasActivePlaythrough: false,
+        playthrough: {
+          playthroughId: '1',
+          status: 'ended',
+          version: 6,
+          location: { id: 'loc_library', name: '图书馆', description: null },
+          layout: {
+            id: 'layout_library_v4',
+            locationId: 'loc_library',
+            layoutVersion: 4,
+            schemaVersion: 1,
+            compatibleFromVersion: 1,
+            spawn: { x: 0, y: 0, z: 0, yaw: Math.PI },
+            geometry: { buildings: [], colliders: [] },
+            triggerZones: [],
+            portals: [],
+          },
+          currentNodeId: null,
+          endingNodeId: 'ending_library_true',
+          endingType: 'true',
+          visibleNode: {
+            id: 'ending_library_true',
+            nodeType: 'ending',
+            endingType: 'true',
+            speaker: null,
+            text: '拼齐的字迹连成完整的地址与约定时分。',
+          },
+          visibleChoices: [],
+          fragments: [],
+          newFragmentIds: [],
+        },
+      },
+    };
+    bootstrapMock.mockResolvedValue(ended);
+    vi.mocked(fetchLocationLayout).mockResolvedValue({
+      id: 'layout_campus_v1',
+      locationId: 'loc_campus',
+      layoutVersion: 1,
+      schemaVersion: 1,
+      compatibleFromVersion: 1,
+      spawn: { x: 0, y: 0, z: 0, yaw: Math.PI },
+      geometry: { buildings: [], colliders: [] },
+      triggerZones: [],
+      portals: [],
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText('拼齐的字迹连成完整的地址与约定时分。')).toBeTruthy();
+    expect(fetchLocationLayout).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '返回大厅' }));
+
+    expect(
+      await screen.findByText(/预览模式 · 交互已禁用；开始新游戏后可探索/),
+    ).toBeTruthy();
+    expect(fetchLocationLayout).toHaveBeenCalledWith('loc_campus', expect.any(AbortSignal));
+    // 返回大厅后不应触发任何写请求（无 fetch 调用除只读布局以外的写方法）
+    expect(vi.mocked(fetchLocationLayout)).toHaveBeenCalledTimes(1);
   });
 });

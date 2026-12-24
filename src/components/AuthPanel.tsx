@@ -57,14 +57,14 @@ export function AuthPanel({ footer }: AuthPanelProps) {
               </small>
             </h2>
             <p className="mt-4 max-w-[30em] text-sm leading-relaxed text-[var(--vn-color-text)]">
-              三处旧地、五件遗落的碎片，等你重新编号归卷。登录后直接走进 3D 校园，在门口推开每一段被尘封的回忆。
+              校园与三处旧地、五件遗落的碎片，等你重新编号归卷。登录后直接走进 3D 校园，在门口推开每一段被尘封的回忆。
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--vn-color-text-muted)]">
             <span>
               <b className="mr-1 font-[var(--vn-font-display)] text-sm font-normal text-[var(--vn-color-text)]">
-                03
+                04
               </b>
               地点
             </span>
@@ -76,7 +76,7 @@ export function AuthPanel({ footer }: AuthPanelProps) {
             </span>
             <span>
               <b className="mr-1 font-[var(--vn-font-display)] text-sm font-normal text-[var(--vn-color-text)]">
-                30
+                32
               </b>
               剧情节点
             </span>
@@ -86,7 +86,7 @@ export function AuthPanel({ footer }: AuthPanelProps) {
               </b>
               结局
             </span>
-            <span>v1.0.0 内容 2.2.0</span>
+            <span>内容 2.3.0 · 阶段六</span>
           </div>
         </div>
 

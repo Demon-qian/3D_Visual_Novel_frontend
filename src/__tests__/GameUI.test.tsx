@@ -134,6 +134,10 @@ describe('game UI', () => {
 
     expect(actions.login).toHaveBeenCalledWith('demo_player', 'secret');
     expect(await screen.findByText('当前模式：大厅')).toBeTruthy();
+    // 阶段六内容口径：4 地点 / 5 碎片 / 32 剧情节点 / 2 结局 / 内容 2.3.0
+    expect(screen.getByText('04')).toBeTruthy();
+    expect(screen.getByText('32')).toBeTruthy();
+    expect(screen.getByText('内容 2.3.0 · 阶段六')).toBeTruthy();
   });
 
   it('shows lobby actions for an authenticated player', () => {

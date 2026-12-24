@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { fetchHealth } from './api/client';
-import type { PlaythroughState } from './api/playthrough';
 import { AuthPanel } from './components/AuthPanel';
 import { EndingPanel } from './components/EndingPanel';
 import { ErrorBanner } from './components/ErrorBanner';
@@ -35,18 +34,6 @@ const MODE_LABEL = {
   dialogue: '对话',
   ending: '结局',
 } as const;
-
-function describePlaythrough(playthrough: PlaythroughState | null): string {
-  if (!playthrough) {
-    return '暂无进行中游戏';
-  }
-  const nodeId =
-    playthrough.visibleNode?.id ?? playthrough.currentNodeId ?? playthrough.endingNodeId;
-  const status = playthrough.status === 'ended' ? '已结束' : '进行中';
-  return `${status} · ${playthrough.location.id} · version ${playthrough.version}${
-    nodeId ? ` · 节点 ${nodeId}` : ''
-  }`;
-}
 
 export default function App() {
   const backendStatus = useAppStore((state) => state.backendStatus);
@@ -148,29 +135,18 @@ export default function App() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-6">
-      <section className="w-full max-w-5xl rounded-2xl border border-slate-800 bg-slate-900/70 p-8 shadow-2xl">
-        <p className="text-xs font-semibold tracking-[0.3em] text-cyan-400">PROJECT BASELINE</p>
-        <h1 className="mt-3 text-3xl font-bold text-slate-50">3D 视觉小说</h1>
-        <p className="mt-2 text-sm text-slate-400">工程底座已就绪</p>
-
-        <section aria-label="会话恢复" className="mt-6 rounded-lg border border-slate-800 p-4">
-          <p className="text-sm font-semibold text-slate-200">会话恢复：{sessionLabel}</p>
-          <p className="mt-2 text-xs text-slate-400">当前模式：{MODE_LABEL[mode]}</p>
-          {session?.authenticated ? (
-            <p className="mt-2 text-xs text-slate-400">
-              当前进度：{describePlaythrough(playthrough)}
-            </p>
-          ) : null}
-        </section>
-
+    <main
+      aria-label="游戏主界面"
+      className="min-h-screen w-full bg-[var(--vn-color-ink-950)] text-[var(--vn-color-text)]"
+    >
+      <div className="mx-auto min-h-screen w-full max-w-[1120px] px-4 py-4 sm:px-6 sm:py-6">
         <ErrorBanner />
 
         {mode === 'lobby' ? (
           previewStatus === 'ready' && preview ? (
             <Suspense
               fallback={
-                <p role="status" className="mt-6 text-xs text-slate-400">
+                <p role="status" className="mt-6 text-xs text-[var(--vn-color-text-muted)]">
                   正在加载 3D 场景…
                 </p>
               }
@@ -186,7 +162,7 @@ export default function App() {
               {previewStatus === 'error' && previewError ? (
                 <section
                   aria-label="校园预览"
-                  className="mt-6 rounded-lg border border-rose-800 p-4 text-xs text-rose-200"
+                  className="mt-6 rounded-lg border border-[rgba(192,90,80,0.6)] bg-[rgba(192,90,80,0.14)] p-4 text-xs text-[#f3c9c4]"
                 >
                   <p role="alert">
                     校园预览加载失败：{previewError.message}（{previewError.code}）
@@ -196,13 +172,13 @@ export default function App() {
                     onClick={() => {
                       void loadPreview();
                     }}
-                    className="mt-2 rounded bg-rose-700 px-3 py-1.5 text-xs font-semibold text-slate-50"
+                    className="mt-2 rounded bg-[var(--vn-color-danger)] px-3 py-1.5 text-xs font-semibold text-[var(--vn-color-accent-ink)]"
                   >
                     重新加载预览
                   </button>
                 </section>
               ) : needsPreview ? (
-                <p role="status" className="mt-6 text-xs text-slate-400">
+                <p role="status" className="mt-6 text-xs text-[var(--vn-color-text-muted)]">
                   正在加载校园预览…
                 </p>
               ) : null}
@@ -212,7 +188,7 @@ export default function App() {
         ) : mode === 'roaming' ? (
           <Suspense
             fallback={
-              <p role="status" className="mt-6 text-xs text-slate-400">
+              <p role="status" className="mt-6 text-xs text-[var(--vn-color-text-muted)]">
                 正在加载 3D 场景…
               </p>
             }
@@ -224,23 +200,7 @@ export default function App() {
         ) : (
           <EndingPanel />
         )}
-
-        <div className="mt-6 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              void handleCheckHealth();
-            }}
-            disabled={backendStatus === 'checking'}
-            className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            检查后端连接
-          </button>
-          <span className="text-sm text-slate-300">{STATUS_LABEL[backendStatus]}</span>
-        </div>
-
-        {backendMessage ? <p className="mt-3 text-xs text-slate-400">{backendMessage}</p> : null}
-      </section>
+      </div>
     </main>
   );
 }
