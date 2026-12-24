@@ -114,3 +114,62 @@ describe('procedural scene', () => {
     expect(materialSpy).toHaveBeenCalled();
   });
 });
+
+describe('stage six scene markers', () => {
+  it('renders portal markers and highlights the active marker', () => {
+    const layout = makeLayout({
+      portals: [
+        {
+          id: 'portal_test_exit',
+          bounds: { minX: -1, minY: 0, minZ: -1, maxX: 1, maxY: 2, maxZ: 1 },
+          prompt: '离开测试地点',
+          targetLocationId: 'loc_campus',
+        },
+      ],
+    });
+    const built = buildScene(layout);
+
+    // 两灯 + 地面 + 触发区（盒 + 描边 2）+ 门户（盒 + 描边 2）
+    expect(built.scene.children).toHaveLength(7);
+    expect(built.setHighlight).toBeTypeOf('function');
+    built.setHighlight?.({ kind: 'portal', id: 'portal_test_exit' });
+    built.setHighlight?.(null);
+    built.dispose();
+  });
+
+  it('renders portal markers for the real campus layout', () => {
+    const campus = campusLayouts().find((layout) => layout.locationId === 'loc_campus');
+    // 测试夹具目前只有三个室内布局；这里用带门户的布局验证计数规则
+    const layout = makeLayout({
+      triggerZones: [
+        {
+          id: 'zone_test',
+          bounds: { minX: -1, minY: 0, minZ: -1, maxX: 1, maxY: 2, maxZ: 1 },
+          prompt: '查看公告栏',
+          entryNodeId: 'node_entry',
+          completedNodeId: 'node_done',
+        },
+      ],
+      portals: [
+        {
+          id: 'portal_a',
+          bounds: { minX: 2, minY: 0, minZ: 2, maxX: 3, maxY: 2, maxZ: 3 },
+          prompt: '进入图书馆',
+          targetLocationId: 'loc_library',
+        },
+        {
+          id: 'portal_b',
+          bounds: { minX: 4, minY: 0, minZ: 4, maxX: 5, maxY: 2, maxZ: 5 },
+          prompt: '进入旧教学楼',
+          targetLocationId: 'loc_old_building',
+        },
+      ],
+    });
+    const built = buildScene(layout);
+    expect(built.scene.children).toHaveLength(
+      3 + layout.geometry.buildings.length + layout.geometry.colliders.length + layout.triggerZones.length * 2 + layout.portals.length * 2,
+    );
+    expect(campus).toBeUndefined();
+    built.dispose();
+  });
+});

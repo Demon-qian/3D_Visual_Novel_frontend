@@ -572,3 +572,68 @@ describe('roaming controller preview interaction gate', () => {
     expect(typeof last?.yaw).toBe('number');
   });
 });
+
+describe('roaming controller stage six movement', () => {
+  it('sprints while Shift is held and stops sprinting after keyup', () => {
+    const canvas = createCanvas();
+    const frames = createFrameDriver();
+    const controller = new RoamingController({
+      canvas,
+      layout: makeLayout(),
+      handlers: {
+        isPaused: () => false,
+        onActiveZoneChange: vi.fn(),
+        onInteract: vi.fn(),
+      },
+      createRenderer: () => ({
+        setSize: vi.fn(),
+        setPixelRatio: vi.fn(),
+        render: vi.fn(),
+        dispose: vi.fn(),
+      }),
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+    controllers.push(controller);
+    setPointerLockElement(canvas);
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-0.4, 5);
+
+    pressKey('keydown', 'ShiftLeft');
+    frames.run(1200);
+    const sprinted = controller.getPlayerPosition().z;
+    expect(-0.4 - sprinted).toBeCloseTo(0.72, 5);
+
+    pressKey('keyup', 'ShiftLeft');
+    frames.run(1300);
+    const walked = controller.getPlayerPosition().z;
+    expect(sprinted - walked).toBeCloseTo(0.4, 5);
+  });
+
+  it('does not tunnel through a wall while sprinting', () => {
+    const layout = makeLayout({
+      geometry: {
+        buildings: [],
+        colliders: [
+          {
+            id: 'wall',
+            type: 'box',
+            bounds: { minX: -5, maxX: 5, minY: 0, maxY: 3, minZ: -2, maxZ: -1 },
+          },
+        ],
+      },
+    });
+    const { canvas, frames, controller } = createHarness(layout);
+    setPointerLockElement(canvas);
+    pressKey('keydown', 'ShiftLeft');
+    pressKey('keydown', 'KeyW');
+    frames.run(1000);
+    frames.run(1100);
+    frames.run(1200);
+    frames.run(1300);
+
+    expect(controller.getPlayerPosition().z).toBeCloseTo(-1 + PLAYER_RADIUS, 5);
+  });
+});

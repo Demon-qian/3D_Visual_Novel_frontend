@@ -8,6 +8,8 @@ import {
 } from '../three/layout';
 import { RoamingController, type RendererFactory } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
+import { fetchLocationLayout } from '../api/locations';
+import { MapOverlay } from './MapOverlay';
 import { Minimap } from './Minimap';
 import { HudMenu } from './HudMenu';
 
@@ -60,6 +62,8 @@ export function RoamingStage({
     yaw: number;
   } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [campusLayout, setCampusLayout] = useState<SceneLayout | null>(null);
   const playthrough = useGameStore((state) => state.playthrough);
   const progress = useGameStore((state) => state.progress);
   const progressStatus = useGameStore((state) => state.progressStatus);
@@ -76,8 +80,18 @@ export function RoamingStage({
       return;
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.code === 'KeyM') {
+        // M 键仅在漫游/预览的漫游舞台响应；输入框等不拦截
+        const target = event.target as HTMLElement | null;
+        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
+          return;
+        }
+        setMapOpen((value) => !value);
+        return;
+      }
       if (event.code === 'Escape') {
         setMenuOpen(false);
+        setMapOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -93,6 +107,24 @@ export function RoamingStage({
       void loadProgress();
     }
   }, [showHud, session?.authenticated, progressStatus, loadProgress]);
+
+  useEffect(() => {
+    // 室内打开全屏地图时懒加载校园总览（只读布局接口，不写状态）
+    if (!mapOpen || layout.locationId === 'loc_campus' || campusLayout) {
+      return;
+    }
+    const controller = new AbortController();
+    fetchLocationLayout('loc_campus', controller.signal)
+      .then((fetched) => {
+        if (!controller.signal.aborted) {
+          setCampusLayout(fetched);
+        }
+      })
+      .catch(() => {
+        // 校园总览加载失败只隐藏总览，不影响当前平面
+      });
+    return () => controller.abort();
+  }, [mapOpen, layout.locationId, campusLayout]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -266,7 +298,9 @@ export function RoamingStage({
         <>
           <p className="pointer-events-none absolute bottom-4 left-3 z-10 text-[10px] tracking-[0.12em] text-[var(--vn-color-text-muted)] text-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
             <b className="font-medium text-[var(--vn-color-text)]">WASD</b> 移动 ·{' '}
+            <b className="font-medium text-[var(--vn-color-text)]">Shift</b> 奔跑 ·{' '}
             <b className="font-medium text-[var(--vn-color-text)]">E</b> 交互 ·{' '}
+            <b className="font-medium text-[var(--vn-color-text)]">M</b> 地图 ·{' '}
             <b className="font-medium text-[var(--vn-color-text)]">V</b> 视角（预留）
           </p>
           <span className="pointer-events-none absolute bottom-4 right-3 z-10 rounded-full border border-[var(--vn-color-line)] bg-[rgba(10,11,13,0.45)] px-3 py-1.5 text-[11px] tracking-[0.08em] text-[var(--vn-color-text-muted)] backdrop-blur-md">
@@ -279,6 +313,17 @@ export function RoamingStage({
         <p className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-[rgba(10,11,13,0.7)] text-xs text-[var(--vn-color-text)]">
           点击画面锁定视角后开始漫游
         </p>
+      ) : null}
+      {mapOpen && showHud ? (
+        <MapOverlay
+          layout={layout}
+          locationName={preview ? '校园' : playthrough?.location.name ?? '校园'}
+          locationId={preview ? 'loc_campus' : playthrough?.location.id ?? 'loc_campus'}
+          player={player}
+          progress={progress}
+          campusLayout={campusLayout}
+          onClose={() => setMapOpen(false)}
+        />
       ) : null}
       {sceneError ? (
         <p

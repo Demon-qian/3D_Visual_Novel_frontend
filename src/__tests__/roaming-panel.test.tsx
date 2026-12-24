@@ -8,14 +8,16 @@ import type { RendererLike } from '../three/roaming-controller';
 import { useGameStore } from '../store/useGameStore';
 import { makeLayout } from './layout-fixture';
 
-const { fetchLocationsMock, fetchProgressMock } = vi.hoisted(() => ({
-  fetchLocationsMock: vi.fn(),
-  fetchProgressMock: vi.fn(),
-}));
+const { fetchLocationsMock, fetchLocationLayoutMock, fetchProgressMock } =
+  vi.hoisted(() => ({
+    fetchLocationsMock: vi.fn(),
+    fetchLocationLayoutMock: vi.fn(),
+    fetchProgressMock: vi.fn(),
+  }));
 
 vi.mock('../api/locations', () => ({
   fetchLocations: fetchLocationsMock,
-  fetchLocationLayout: vi.fn(),
+  fetchLocationLayout: fetchLocationLayoutMock,
 }));
 
 vi.mock('../api/progress', () => ({
@@ -89,6 +91,7 @@ function createFakeRenderer(): FakeRenderer {
 beforeEach(() => {
   vi.clearAllMocks();
   fetchLocationsMock.mockResolvedValue([]);
+  fetchLocationLayoutMock.mockResolvedValue(makeLayout());
   fetchProgressMock.mockResolvedValue(emptyProgress());
 });
 
@@ -209,5 +212,30 @@ describe('RoamingPanel lifecycle', () => {
       /schemaVersion/,
     );
     expect(createRenderer).not.toHaveBeenCalled();
+  });
+});
+
+describe('RoamingPanel stage six map and sprint hints', () => {
+  it('toggles the full-screen map with M and closes it with Escape', () => {
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+
+    expect(screen.queryByRole('dialog', { name: '全屏地图' })).toBeNull();
+    fireEvent.keyDown(window, { code: 'KeyM' });
+    expect(screen.getByRole('dialog', { name: '全屏地图' })).toBeTruthy();
+
+    fireEvent.keyDown(window, { code: 'KeyM' });
+    expect(screen.queryByRole('dialog', { name: '全屏地图' })).toBeNull();
+
+    fireEvent.keyDown(window, { code: 'KeyM' });
+    fireEvent.keyDown(window, { code: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '全屏地图' })).toBeNull();
+  });
+
+  it('shows Shift sprint and M map in the HUD control hint', () => {
+    setRoamingState();
+    render(<RoamingPanel createRenderer={createFakeRenderer} />);
+    expect(screen.getByText(/Shift/)).toBeTruthy();
+    expect(screen.getByText(/M\b/)).toBeTruthy();
   });
 });

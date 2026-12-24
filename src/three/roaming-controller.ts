@@ -16,6 +16,7 @@ import {
   clampFrameDelta,
   computeMoveDelta,
   createMoveInput,
+  resolveMoveSpeed,
   type MoveInput,
 } from './movement';
 import { findActivePortal } from './portal';
@@ -109,6 +110,7 @@ export class RoamingController {
   private readonly player: { x: number; y: number; z: number; yaw: number; pitch: number };
   private activeZone: TriggerZone | null = null;
   private activePortal: Portal | null = null;
+  private sprinting = false;
   private locked = false;
   private disposed = false;
   private frameHandle: number | null = null;
@@ -235,7 +237,12 @@ export class RoamingController {
       this.lastTime === null ? 0 : clampFrameDelta((time - this.lastTime) / 1000);
     this.lastTime = time;
     if (this.locked && !this.handlers.isPaused()) {
-      const delta = computeMoveDelta(this.input, this.player.yaw, deltaSeconds);
+      const delta = computeMoveDelta(
+        this.input,
+        this.player.yaw,
+        deltaSeconds,
+        resolveMoveSpeed(this.sprinting),
+      );
       if (delta.dx !== 0 || delta.dz !== 0) {
         const next = moveWithCollision(
           { x: this.player.x, z: this.player.z },
@@ -275,6 +282,7 @@ export class RoamingController {
     }
     this.activeZone = zone;
     this.handlers.onActiveZoneChange(zone);
+    this.syncHighlight();
   }
 
   private updateActivePortal(): void {
@@ -284,6 +292,18 @@ export class RoamingController {
     }
     this.activePortal = portal;
     this.handlers.onActivePortalChange?.(portal);
+    this.syncHighlight();
+  }
+
+  /** 交互高亮：门户优先于触发区，与 E 交互排序一致。 */
+  private syncHighlight(): void {
+    if (this.activePortal) {
+      this.builtScene.setHighlight?.({ kind: 'portal', id: this.activePortal.id });
+    } else if (this.activeZone) {
+      this.builtScene.setHighlight?.({ kind: 'zone', id: this.activeZone.id });
+    } else {
+      this.builtScene.setHighlight?.(null);
+    }
   }
 
   private clearInput(): void {
@@ -291,6 +311,7 @@ export class RoamingController {
     this.input.backward = false;
     this.input.left = false;
     this.input.right = false;
+    this.sprinting = false;
   }
 
   private tryInteract(): boolean {
@@ -389,6 +410,10 @@ export class RoamingController {
       }
       return;
     }
+    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      this.sprinting = true;
+      return;
+    }
     if (setMoveKey(this.input, event.code, true) && this.locked) {
       event.preventDefault();
     }
@@ -396,6 +421,10 @@ export class RoamingController {
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
     if (this.disposed) {
+      return;
+    }
+    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      this.sprinting = false;
       return;
     }
     if (setMoveKey(this.input, event.code, false) && this.locked) {

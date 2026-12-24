@@ -10,9 +10,16 @@ export const MAX_FRAME_DELTA_SECONDS = 0.1;
 export const MAX_PITCH = 1.48;
 export const LOOK_SENSITIVITY = 0.0022;
 export const MOVE_SPEED = 4;
+/** Shift 奔跑倍率；子步碰撞（MAX_SUBSTEP=0.15）保证高速下不穿墙。 */
+export const SPRINT_MULTIPLIER = 1.8;
 
 export function createMoveInput(): MoveInput {
   return { forward: false, backward: false, left: false, right: false };
+}
+
+/** 当前帧移动速度：按住 Shift 奔跑时按 SPRINT_MULTIPLIER 放大。 */
+export function resolveMoveSpeed(sprinting: boolean, baseSpeed: number = MOVE_SPEED): number {
+  return sprinting ? baseSpeed * SPRINT_MULTIPLIER : baseSpeed;
 }
 
 export function clampFrameDelta(deltaSeconds: number): number {

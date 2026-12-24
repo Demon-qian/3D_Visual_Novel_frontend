@@ -6,6 +6,9 @@ import {
   createMoveInput,
   MAX_FRAME_DELTA_SECONDS,
   MAX_PITCH,
+  MOVE_SPEED,
+  resolveMoveSpeed,
+  SPRINT_MULTIPLIER,
 } from '../three/movement';
 
 describe('frame delta clamp', () => {
@@ -83,5 +86,12 @@ describe('move delta', () => {
     expect(
       computeMoveDelta({ ...createMoveInput(), forward: true }, 0, 0, 4),
     ).toEqual({ dx: 0, dz: 0 });
+  });
+});
+
+describe('sprint speed', () => {
+  it('keeps base speed when not sprinting and scales by SPRINT_MULTIPLIER when sprinting', () => {
+    expect(resolveMoveSpeed(false)).toBe(MOVE_SPEED);
+    expect(resolveMoveSpeed(true)).toBeCloseTo(MOVE_SPEED * SPRINT_MULTIPLIER, 6);
   });
 });

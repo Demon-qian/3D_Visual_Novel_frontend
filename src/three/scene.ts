@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import type { LayoutBounds, SceneLayout } from './layout';
 
+export type SceneMarkerKind = 'portal' | 'zone';
+
 export interface BuiltScene {
   scene: THREE.Scene;
   dispose: () => void;
+  /** 阶段六：交互高亮（进入门户/触发区时提高描边与透明度）。 */
+  setHighlight?: (target: { kind: SceneMarkerKind; id: string } | null) => void;
 }
 
 const GROUND_MARGIN = 40;
@@ -44,6 +48,9 @@ function computeExtent(layout: SceneLayout): Extent {
   }
   for (const zone of layout.triggerZones) {
     include(zone.bounds);
+  }
+  for (const portal of layout.portals ?? []) {
+    include(portal.bounds);
   }
   return extent;
 }
@@ -140,27 +147,77 @@ export function buildScene(layout: SceneLayout): BuiltScene {
     );
   }
 
-  for (const zone of layout.triggerZones) {
-    const mesh = createBoxMesh(
-      zone.bounds,
-      new THREE.MeshBasicMaterial({
-        color: '#22d3ee',
-        transparent: true,
-        opacity: 0.18,
-        depthWrite: false,
-      }),
-    );
+  const markers = new Map<
+    string,
+    {
+      kind: SceneMarkerKind;
+      fill: THREE.MeshBasicMaterial;
+      edge: THREE.LineBasicMaterial;
+      baseOpacity: number;
+      highlightOpacity: number;
+      baseColor: string;
+      highlightColor: string;
+    }
+  >();
+
+  const addMarker = (
+    kind: SceneMarkerKind,
+    id: string,
+    bounds: LayoutBounds,
+    baseColor: string,
+    highlightColor: string,
+    baseOpacity: number,
+    highlightOpacity: number,
+  ): void => {
+    const fill = new THREE.MeshBasicMaterial({
+      color: baseColor,
+      transparent: true,
+      opacity: baseOpacity,
+      depthWrite: false,
+    });
+    const mesh = createBoxMesh(bounds, fill);
+    const edge = new THREE.LineBasicMaterial({ color: baseColor });
     const edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(mesh.geometry),
-      new THREE.LineBasicMaterial({ color: '#22d3ee' }),
+      edge,
     );
     edges.position.copy(mesh.position);
     scene.add(mesh, edges);
+    markers.set(`${kind}:${id}`, {
+      kind,
+      fill,
+      edge,
+      baseOpacity,
+      highlightOpacity,
+      baseColor,
+      highlightColor,
+    });
+  };
+
+  for (const zone of layout.triggerZones) {
+    addMarker('zone', zone.id, zone.bounds, '#22d3ee', '#67e8f9', 0.18, 0.32);
   }
+  for (const portal of layout.portals ?? []) {
+    addMarker('portal', portal.id, portal.bounds, '#c2653c', '#d8794c', 0.2, 0.42);
+  }
+
+  const setHighlight = (
+    target: { kind: SceneMarkerKind; id: string } | null,
+  ): void => {
+    for (const [key, marker] of markers) {
+      const active =
+        target !== null && key === `${target.kind}:${target.id}`;
+      marker.fill.opacity = active ? marker.highlightOpacity : marker.baseOpacity;
+      marker.fill.color.set(active ? marker.highlightColor : marker.baseColor);
+      marker.edge.color.set(active ? marker.highlightColor : marker.baseColor);
+    }
+  };
 
   return {
     scene,
+    setHighlight,
     dispose: () => {
+      markers.clear();
       disposeScene(scene);
     },
   };
