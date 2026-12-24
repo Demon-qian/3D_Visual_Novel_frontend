@@ -184,6 +184,10 @@ export function RoamingStage({
   }, [clearCameraNoticeTimer]);
 
   const toggleCameraMode = useCallback(() => {
+    // 只读预览态交互禁用：按钮/回调均不得修改视角状态或持久化
+    if (liveRef.current.preview) {
+      return;
+    }
     const current = useAppStore.getState().settings.cameraMode;
     const next: CameraMode = current === 'first' ? 'third' : 'first';
     useAppStore.getState().setCameraMode(next);

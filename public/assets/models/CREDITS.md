@@ -23,4 +23,4 @@
 | `water_tower.glb` | Farm Buildings Pack / WaterTower | 2,507 | 103,880 | <https://quaternius.com/packs/farmbuildings.html> |
 | `metal_fence.glb` | Cyberpunk Game Kit / Fence | 160 | 9,644 | <https://quaternius.com/packs/cyberpunkgamekit.html> |
 
-合计约 432 KB（未压缩），按地点懒加载（只加载当前布局引用的模型），加载失败自动回退程序化 box 场景并给出可读提示；切换地点/卸载时释放几何体、材质与纹理。
+合计 455,432 字节（约 455 KB / 445 KiB，未压缩），按地点懒加载（只加载当前布局引用的模型），加载失败自动回退程序化 box 场景并给出可读提示；切换地点/卸载时释放几何体、材质与纹理。

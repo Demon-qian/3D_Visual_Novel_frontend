@@ -45,7 +45,6 @@ export function HudMenu({
   const setMuted = useAppStore((state) => state.setMuted);
   const setVolume = useAppStore((state) => state.setVolume);
   const setQuality = useAppStore((state) => state.setQuality);
-  const setCameraMode = useAppStore((state) => state.setCameraMode);
   const busy = loading || pendingChoice !== null;
   const [locations, setLocations] = useState<LocationSummary[] | null>(null);
   const [galleryOpen, setGalleryOpen] = useState(defaultGalleryOpen);
@@ -246,9 +245,6 @@ export function HudMenu({
             disabled
             title="第三人称视角开发中"
             aria-label="视角切换"
-            onClick={() => {
-              setCameraMode('first');
-            }}
             className="border border-[var(--vn-color-paper-line)] px-2.5 py-1 text-[10px] tracking-[0.06em] opacity-60"
           >
             第三人称开发中

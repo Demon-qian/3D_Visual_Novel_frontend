@@ -276,7 +276,7 @@ export class RoamingController {
     this.builtScene.setQuality?.(quality);
   }
 
-  /** 阶段六：视觉注册表条目（当前为程序化 box 回退；后续 GLB 替换只改注册表）。 */
+  /** 阶段六：视觉注册表条目（布局/版本 key → 低模 GLB 道具清单与许可记录）。 */
   getVisualEntry(): ReturnType<typeof resolveVisualEntry> {
     return this.visualEntry;
   }

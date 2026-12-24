@@ -320,6 +320,7 @@ export class AudioManager {
     this.ambienceGain = null;
     this.noiseBuffer = null;
     this.unlocked = false;
+    this.scene = null;
     this.desiredRunning = true;
     if (context) {
       try {
@@ -486,12 +487,13 @@ export class AudioManager {
       return;
     }
     if (this.context && this.context.state === 'closed') {
-      // 上下文已关闭（例如浏览器的关闭或外部调用）：清理残留后重建
+      // 上下文已关闭（例如浏览器的关闭或外部调用）：清理残留后重建并重新走解锁/环境音启动
       this.stopAmbience(true);
       this.context = null;
       this.master = null;
       this.ambienceGain = null;
       this.noiseBuffer = null;
+      this.unlocked = false;
     }
     try {
       const context = this.createContext();

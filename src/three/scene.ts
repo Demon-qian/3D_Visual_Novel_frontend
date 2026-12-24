@@ -143,16 +143,6 @@ function cssColor(name: string, fallback: string): string {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return value || fallback;
 }
-const TEXTURE_KEYS = [
-  'map',
-  'alphaMap',
-  'aoMap',
-  'emissiveMap',
-  'normalMap',
-  'roughnessMap',
-  'metalnessMap',
-] as const;
-
 interface Extent {
   minX: number;
   maxX: number;
@@ -201,9 +191,8 @@ function createBoxMesh(bounds: LayoutBounds, material: THREE.Material): THREE.Me
 }
 
 function disposeMaterial(material: THREE.Material): void {
-  const record = material as unknown as Record<string, unknown>;
-  for (const key of TEXTURE_KEYS) {
-    const value = record[key];
+  // 遍历全部材质属性：后续 PBR 材质（envMap/clearcoatMap/bumpMap 等）槽位也能释放
+  for (const value of Object.values(material as unknown as Record<string, unknown>)) {
     if (value instanceof THREE.Texture) {
       value.dispose();
     }

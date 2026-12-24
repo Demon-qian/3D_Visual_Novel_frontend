@@ -79,16 +79,16 @@ export default function App() {
         : audioSceneForLocation(playthrough?.location.id ?? 'loc_campus');
 
   useEffect(() => {
-    // 仅在已解锁（首次交互后）时切换场景；未解锁时 setScene 只记下目标场景，解锁后自动启动
-    if (session?.authenticated === true) {
-      audioManager.setScene(audioScene);
-    }
+    // 仅在已解锁（首次交互后）时切换场景；未解锁时 setScene 只记下目标场景，解锁后自动启动；
+    // 未认证（登录页/退出后）清空场景，避免登录页首次解锁时播放上一场景环境音。
+    audioManager.setScene(session?.authenticated === true ? audioScene : null);
   }, [session?.authenticated, audioScene]);
 
   // 阶段六音频：用户交互解锁；监听常驻（解锁失败/退出登录 close 后下一次交互可重试，不会永久静默）
   useEffect(() => {
     const unlockOnGesture = (): void => {
-      if (audioManager.isUnlocked()) {
+      // 以真实上下文运行态判断：context 被外部/系统关闭时 isUnlocked 仍可能为 true，仍需重走 unlock 重建
+      if (audioManager.getContextState() === 'running') {
         return;
       }
       audioManager.unlock();

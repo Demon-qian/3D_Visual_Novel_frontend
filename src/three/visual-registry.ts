@@ -70,6 +70,8 @@ export interface VisualAssetEntry {
 export interface VisualRegistryEntry extends VisualAssetEntry {
   /** 注册表内的稳定布局 key，例如 `layout_campus_v1`。 */
   layoutKey: string;
+  /** 注册条目绑定的布局版本；同 id 提升 layoutVersion 后旧条目不再误命中。 */
+  layoutVersion: number;
   locationId: string;
 }
 
@@ -387,6 +389,7 @@ const ROOFTOP_PROPS: readonly VisualPropSpec[] = [
 export const VISUAL_REGISTRY: Readonly<Record<string, VisualRegistryEntry>> = {
   layout_campus_v1: {
     layoutKey: 'layout_campus_v1',
+    layoutVersion: 1,
     locationId: 'loc_campus',
     ...PROCEDURAL_ENTRY,
     assetKey: 'campus_lowpoly_v1',
@@ -396,6 +399,7 @@ export const VISUAL_REGISTRY: Readonly<Record<string, VisualRegistryEntry>> = {
   },
   layout_library_v4: {
     layoutKey: 'layout_library_v4',
+    layoutVersion: 4,
     locationId: 'loc_library',
     ...PROCEDURAL_ENTRY,
     assetKey: 'library_lowpoly_v1',
@@ -405,6 +409,7 @@ export const VISUAL_REGISTRY: Readonly<Record<string, VisualRegistryEntry>> = {
   },
   layout_loc_old_building_v3: {
     layoutKey: 'layout_loc_old_building_v3',
+    layoutVersion: 3,
     locationId: 'loc_old_building',
     ...PROCEDURAL_ENTRY,
     assetKey: 'old_building_lowpoly_v1',
@@ -414,6 +419,7 @@ export const VISUAL_REGISTRY: Readonly<Record<string, VisualRegistryEntry>> = {
   },
   layout_loc_rooftop_v3: {
     layoutKey: 'layout_loc_rooftop_v3',
+    layoutVersion: 3,
     locationId: 'loc_rooftop',
     ...PROCEDURAL_ENTRY,
     assetKey: 'rooftop_lowpoly_v1',
@@ -426,18 +432,29 @@ export const VISUAL_REGISTRY: Readonly<Record<string, VisualRegistryEntry>> = {
 export function defaultVisualEntry(layout: SceneLayout): VisualRegistryEntry {
   return {
     layoutKey: `${layout.id}@v${layout.layoutVersion}`,
+    layoutVersion: layout.layoutVersion,
     locationId: layout.locationId,
     ...PROCEDURAL_ENTRY,
   };
 }
 
-/** 按布局 key 查注册表；未注册或旧布局回退程序化 box 条目（不阻塞渲染）。 */
+/** 按布局 key + 版本查注册表；先查显式版本 key，再查同 id 且版本一致的条目，否则回退程序化条目。 */
 export function resolveVisualEntry(layout: SceneLayout): VisualRegistryEntry {
-  return (
-    VISUAL_REGISTRY[layout.id] ??
-    VISUAL_REGISTRY[`${layout.id}@v${layout.layoutVersion}`] ??
-    defaultVisualEntry(layout)
-  );
+  const versionedKey = `${layout.id}@v${layout.layoutVersion}`;
+  const versioned = VISUAL_REGISTRY[versionedKey];
+  if (versioned && versioned.layoutVersion === layout.layoutVersion) {
+    return versioned;
+  }
+  const direct = VISUAL_REGISTRY[layout.id];
+  if (
+    direct &&
+    direct.layoutKey === layout.id &&
+    direct.layoutVersion === layout.layoutVersion &&
+    direct.locationId === layout.locationId
+  ) {
+    return direct;
+  }
+  return defaultVisualEntry(layout);
 }
 
 /** 是否应尝试加载 GLB（已注册 assetKey 且提供了单模型 url 或道具清单）。 */

@@ -126,6 +126,7 @@ describe('quality tiers and visual registry', () => {
     for (const layout of layouts) {
       const entry = resolveVisualEntry(layout);
       expect(entry.layoutKey).toBe(layout.id);
+      expect(entry.layoutVersion).toBe(layout.layoutVersion);
       expect(entry.locationId).toBe(layout.locationId);
       expect(entry.assetKey).not.toBeNull();
       expect(shouldLoadGlb(entry)).toBe(true);
@@ -161,6 +162,14 @@ describe('quality tiers and visual registry', () => {
     expect(entry.assetKey).toBeNull();
     expect(entry.layoutKey).toBe('layout_unknown_v9@v9');
     expect(entry.locationId).toBe('loc_unknown');
+  });
+
+  it('does not reuse an older registry entry when the same layout id bumps layoutVersion', () => {
+    const bumped = { ...campusLayout(), layoutVersion: 2 };
+    const entry = resolveVisualEntry(bumped);
+    expect(entry.assetKey).toBeNull();
+    expect(entry.layoutKey).toBe('layout_campus_v1@v2');
+    expect(shouldLoadGlb(entry)).toBe(false);
   });
 
   it('applies fog per quality tier and reports the procedural visual source', () => {

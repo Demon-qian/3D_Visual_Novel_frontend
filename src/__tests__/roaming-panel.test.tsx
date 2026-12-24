@@ -367,6 +367,22 @@ describe('RoamingPanel stage six camera placeholder and settings', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('ignores the V view button in read-only preview mode without persisting or showing a notice', () => {
+    render(
+      <PreviewRoamingStage
+        layout={makeLayout()}
+        locationId="loc_campus"
+        locationName="校园"
+        createRenderer={createFakeRenderer}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /V 视角/ }));
+    expect(useAppStore.getState().settings.cameraMode).toBe('first');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(localStorage.getItem('vn_stage6_settings')).toBeNull();
+  });
+
   it('shows audio, quality and camera controls in the menu and persists changes', () => {
     setRoamingState();
     render(<RoamingPanel createRenderer={createFakeRenderer} />);

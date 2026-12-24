@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { bootstrapSession, type SessionBootstrapResult } from '../api/session-bootstrap';
@@ -7,8 +7,10 @@ import { useGameStore } from '../store/useGameStore';
 
 const audioMock = vi.hoisted(() => ({
   unlocked: false,
+  contextState: 'none',
   unlock: vi.fn(),
   isUnlocked: vi.fn(),
+  getContextState: vi.fn(),
   setScene: vi.fn(),
   setMuted: vi.fn(),
   setVolume: vi.fn(),
@@ -99,12 +101,16 @@ const authenticated: SessionBootstrapResult = {
 beforeEach(() => {
   vi.clearAllMocks();
   audioMock.unlocked = false;
+  audioMock.contextState = 'none';
   audioMock.isUnlocked.mockImplementation(() => audioMock.unlocked);
+  audioMock.getContextState.mockImplementation(() => audioMock.contextState);
   audioMock.unlock.mockImplementation(() => {
     audioMock.unlocked = true;
+    audioMock.contextState = 'running';
   });
   audioMock.close.mockImplementation(() => {
     audioMock.unlocked = false;
+    audioMock.contextState = 'none';
   });
   bootstrapMock.mockResolvedValue(authenticated);
   useAppStore.setState({ backendStatus: 'idle', backendMessage: null });
@@ -127,12 +133,48 @@ describe('App audio lifecycle', () => {
     expect(audioMock.unlock).not.toHaveBeenCalled();
     fireEvent.pointerDown(window);
     expect(audioMock.unlock).toHaveBeenCalledTimes(1);
+    expect(audioMock.getContextState()).toBe('running');
     expect(audioMock.setScene).toHaveBeenCalledWith('library');
 
-    // 仅首次交互解锁（isUnlocked 已为 true 时不再重复调用）
+    // 仅首次交互解锁（真实 context 已 running 时不再重复调用）
     fireEvent.pointerDown(window);
     fireEvent.keyDown(window, { code: 'KeyW' });
     expect(audioMock.unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('rebuilds audio on gesture when the context was closed while unlocked flag stayed true', async () => {
+    render(<App />);
+    await screen.findByRole('main', { name: '游戏主界面' });
+
+    audioMock.unlocked = true;
+    audioMock.contextState = 'closed';
+    fireEvent.pointerDown(window);
+    expect(audioMock.unlock).toHaveBeenCalledTimes(1);
+    expect(audioMock.contextState).toBe('running');
+
+    fireEvent.pointerDown(window);
+    expect(audioMock.unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the audio scene after logout so the login page does not play stale ambience', async () => {
+    render(<App />);
+    await screen.findByRole('main', { name: '游戏主界面' });
+    await waitFor(() => {
+      expect(audioMock.setScene).toHaveBeenCalledWith('library');
+    });
+
+    act(() => {
+      useGameStore.setState({
+        mode: 'lobby',
+        playthrough: null,
+        session: { authenticated: false, user: null, csrfCookieName: 'vn_csrf' },
+      });
+    });
+
+    await waitFor(() => {
+      expect(audioMock.setScene).toHaveBeenLastCalledWith(null);
+    });
+    expect(audioMock.close).toHaveBeenCalled();
   });
 
   it('keeps retrying gesture unlock when resume was rejected', async () => {
@@ -155,7 +197,7 @@ describe('App audio lifecycle', () => {
     fireEvent.pointerDown(window);
     expect(audioMock.unlock).toHaveBeenCalledTimes(1);
 
-    // 退出登录 / 组件关闭上下文后 isUnlocked 回到 false，下一次交互应再次触发解锁
+    // 退出登录 / 组件关闭上下文后状态回到 none，下一次交互应再次触发解锁
     audioMock.close();
     expect(audioMock.isUnlocked()).toBe(false);
     fireEvent.pointerDown(window);

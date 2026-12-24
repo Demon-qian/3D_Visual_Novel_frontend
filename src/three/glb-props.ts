@@ -47,16 +47,6 @@ interface ResolvedPlacement {
   scale: number;
 }
 
-const TEXTURE_KEYS = [
-  'map',
-  'alphaMap',
-  'aoMap',
-  'emissiveMap',
-  'normalMap',
-  'roughnessMap',
-  'metalnessMap',
-] as const;
-
 const MAX_REPEAT_COUNT = 64;
 
 async function loadDefaultGlbModel(url: string): Promise<THREE.Object3D> {
@@ -193,9 +183,8 @@ function disposeTemplateResources(root: THREE.Object3D): void {
     geometry.dispose();
   }
   for (const material of materials) {
-    const record = material as unknown as Record<string, unknown>;
-    for (const key of TEXTURE_KEYS) {
-      const value = record[key];
+    // 遍历全部材质属性：GLB 后续升级 PBR 贴图（envMap/bumpMap/clearcoatMap 等）时不泄漏
+    for (const value of Object.values(material as unknown as Record<string, unknown>)) {
       if (value instanceof THREE.Texture) {
         value.dispose();
       }

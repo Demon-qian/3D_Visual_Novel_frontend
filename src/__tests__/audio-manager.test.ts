@@ -245,11 +245,14 @@ describe('AudioManager lifecycle', () => {
     expect(stats.oscillators).toBe(oscBefore);
   });
 
-  it('rebuilds the context when a closed context is encountered', async () => {
+  it('rebuilds the context when a closed context is encountered and restarts the current scene', async () => {
     const { manager, stats, contexts } = createManager();
+    manager.setScene('campus');
     manager.unlock();
     await flush();
     expect(contexts).toHaveLength(1);
+    expect(manager.getScene()).toBe('campus');
+    const oscillatorsBefore = stats.oscillators;
     contexts[0]!.state = 'closed';
 
     manager.unlock();
@@ -257,6 +260,9 @@ describe('AudioManager lifecycle', () => {
     expect(stats.contexts).toBe(2);
     expect(manager.isUnlocked()).toBe(true);
     expect(manager.getContextState()).toBe('running');
+    // 重建后 unlocked 复位并重新启动当前场景环境音
+    expect(manager.getScene()).toBe('campus');
+    expect(stats.oscillators).toBeGreaterThan(oscillatorsBefore);
   });
 
   it('starts ambience only after unlock and fades out old scene nodes on switch', async () => {
@@ -335,7 +341,7 @@ describe('AudioManager lifecycle', () => {
     expect(stats.suspend).toBe(1);
   });
 
-  it('closes the context on dispose and can be unlocked again for a fresh context', async () => {
+  it('closes the context on dispose, clears the scene and can be unlocked again without stale ambience', async () => {
     const { manager, stats } = createManager();
     manager.unlock();
     await flush();
@@ -345,12 +351,20 @@ describe('AudioManager lifecycle', () => {
     expect(stats.close).toBe(1);
     expect(manager.getContextState()).toBe('none');
     expect(manager.isUnlocked()).toBe(false);
+    expect(manager.getScene()).toBeNull();
     expect(stats.disconnects).toBeGreaterThan(0);
 
+    // 退出后在登录页重新解锁：不再启动已清空场景的环境音
+    const oscillatorsAfterDispose = stats.oscillators;
+    const buffersAfterDispose = stats.bufferSources;
     manager.unlock();
     await flush();
     expect(stats.contexts).toBe(2);
     expect(manager.isUnlocked()).toBe(true);
+    expect(manager.getScene()).toBeNull();
+    expect(stats.oscillators).toBe(oscillatorsAfterDispose);
+    expect(stats.bufferSources).toBe(buffersAfterDispose);
+
     const oscBefore = stats.oscillators;
     manager.playCue('ui_click');
     expect(stats.oscillators).toBeGreaterThan(oscBefore);

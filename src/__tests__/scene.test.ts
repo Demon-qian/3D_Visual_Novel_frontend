@@ -108,17 +108,31 @@ describe('procedural scene', () => {
     expect(built.scene.children).toHaveLength(0);
   });
 
-  it('disposes textures attached to materials', () => {
-    const texture = new THREE.Texture();
-    const material = new THREE.MeshBasicMaterial({ map: texture });
+  it('disposes textures in any material slot (including envMap/bumpMap/lightMap/clearcoatMap)', () => {
+    const textures = [
+      new THREE.Texture(),
+      new THREE.Texture(),
+      new THREE.Texture(),
+      new THREE.Texture(),
+      new THREE.Texture(),
+    ];
+    const material = new THREE.MeshPhysicalMaterial({
+      map: textures[0],
+      envMap: textures[1],
+      bumpMap: textures[2],
+      lightMap: textures[3],
+      clearcoatMap: textures[4],
+    });
     const scene = new THREE.Scene();
     scene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material));
-    const textureSpy = vi.spyOn(texture, 'dispose');
+    const textureSpies = textures.map((texture) => vi.spyOn(texture, 'dispose'));
     const materialSpy = vi.spyOn(material, 'dispose');
 
     disposeScene(scene);
 
-    expect(textureSpy).toHaveBeenCalled();
+    for (const spy of textureSpies) {
+      expect(spy).toHaveBeenCalled();
+    }
     expect(materialSpy).toHaveBeenCalled();
   });
 });
@@ -470,6 +484,7 @@ describe('stage six GLB props integration', () => {
     const loader = vi.fn(() => Promise.resolve(makeGlbModel()));
     const entry = {
       layoutKey: 'layout_campus_v1',
+      layoutVersion: 1,
       locationId: 'loc_campus',
       assetKey: 'missing_anchor_v1',
       url: undefined,
@@ -498,6 +513,27 @@ describe('stage six GLB props integration', () => {
     expect(built.visualSource).toBe('glb');
     expect(built.scene.getObjectByName('vn-glb-props')?.children).toHaveLength(1);
     built.dispose();
+  });
+
+  it('disposes every texture slot on loaded GLB materials during scene teardown', async () => {
+    const textures = [new THREE.Texture(), new THREE.Texture(), new THREE.Texture()];
+    const model = makeGlbModel('Wood');
+    const material = model.material as THREE.MeshStandardMaterial;
+    material.envMap = textures[0]!;
+    material.bumpMap = textures[1]!;
+    material.lightMap = textures[2]!;
+    const spies = textures.map((texture) => vi.spyOn(texture, 'dispose'));
+    const built = buildScene(
+      { ...libraryLayout(), id: 'layout_library_v4', layoutVersion: 4 },
+      'medium',
+      undefined,
+      { loadModel: () => Promise.resolve(model) },
+    );
+    await built.visualReady;
+    built.dispose();
+    for (const spy of spies) {
+      expect(spy).toHaveBeenCalled();
+    }
   });
 
   it('disposes late GLB results after scene disposal and never attaches them', async () => {
